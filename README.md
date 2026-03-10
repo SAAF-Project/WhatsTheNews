@@ -1,6 +1,6 @@
 # SAAF RSS Nieuwsapp
 
-Kleine Node-app zonder externe dependencies die nieuws van de afgelopen week ophaalt uit RSS-feeds, per onderwerp groepeert en als HTML teruggeeft.
+Kleine Node-app zonder externe dependencies die nieuws uit een gekozen tijdsvenster ophaalt uit RSS-feeds, per onderwerp groepeert en als HTML teruggeeft.
 
 ## Bronnen
 
@@ -8,6 +8,11 @@ Kleine Node-app zonder externe dependencies die nieuws van de afgelopen week oph
 - AFM: officiële RSS-feed
 - FD: configureerbare feed via `FD_FEED_URL`
   - standaard staat deze op een nieuws-RSS fallback voor `fd.nl`
+- NCSC Nieuws: officiële feed over cyberdreigingen en digitale weerbaarheid
+- NCSC Advisories: officiële feed met security advisories
+- ECB Press: officiële feed met ECB-persberichten en speeches
+- BIS Press: officiële feed met BIS-persberichten
+- NIST Cybersecurity: officiële feed met cybersecurity-updates en standaarden
 
 ## Starten
 
@@ -20,6 +25,7 @@ Open daarna `http://localhost:3000/`.
 De homepage op `http://localhost:3000/` bevat een formulier waarmee je:
 
 - kunt kiezen welke RSS-feeds worden meegenomen
+- een tijdsvenster kunt kiezen uit dag, week, maand, kwartaal, halfjaar of jaar
 - categorieen kunt filteren via een tekstveld met suggesties
 - eigen categorieen kunt toevoegen als extra trefwoorden voor de indeling
 
@@ -30,6 +36,11 @@ De homepage op `http://localhost:3000/` bevat een formulier waarmee je:
 - `DNB_FEED_URL`: overschrijft de DNB-feed
 - `AFM_FEED_URL`: overschrijft de AFM-feed
 - `FD_FEED_URL`: overschrijft de FD-feed
+- `NCSC_NEWS_FEED_URL`: overschrijft de NCSC-nieuwsfeed
+- `NCSC_ADVISORIES_FEED_URL`: overschrijft de NCSC-advisoriesfeed
+- `ECB_PRESS_FEED_URL`: overschrijft de ECB-pressfeed
+- `BIS_PRESS_FEED_URL`: overschrijft de BIS-pressfeed
+- `NIST_CYBERSECURITY_FEED_URL`: overschrijft de NIST-cybersecurityfeed
 - `REQUEST_TIMEOUT_MS`: timeout per feedrequest, standaard `12000`
 
 ## Testen

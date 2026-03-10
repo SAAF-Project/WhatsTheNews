@@ -70,6 +70,7 @@ test("buildReport groups recent items per category", () => {
   assert.equal(report.categories.length, 1);
   assert.equal(report.categories[0][0], "Monetair en economie");
   assert.equal(report.failedSources.length, 1);
+  assert.equal(report.timeWindowLabel, "Week");
 });
 
 test("DNB default feed uses the current RSS endpoint", () => {
@@ -131,4 +132,46 @@ test("buildReport filters on selected categories", () => {
 
   assert.equal(report.totalItems, 1);
   assert.equal(report.categories[0][0], "Digitalisering en cyber");
+});
+
+test("buildReport uses the selected time window label and range", () => {
+  const now = new Date();
+  const fortyDaysAgo = new Date(now);
+  fortyDaysAgo.setDate(fortyDaysAgo.getDate() - 40);
+  const feedResults = [
+    {
+      feed: { label: "DNB" },
+      error: null,
+      items: [
+        {
+          source: "DNB",
+          title: "Recente update",
+          link: "https://example.com/recent",
+          publishedAt: now,
+          summary: "Actueel bericht",
+          category: "Monetair en economie",
+        },
+        {
+          source: "DNB",
+          title: "Oud bericht",
+          link: "https://example.com/older",
+          publishedAt: fortyDaysAgo,
+          summary: "Ouder bericht",
+          category: "Monetair en economie",
+        },
+      ],
+    },
+  ];
+
+  const monthReport = buildReport(feedResults, {
+    timeWindowKey: "maand",
+  });
+  const yearReport = buildReport(feedResults, {
+    timeWindowKey: "jaar",
+  });
+
+  assert.equal(monthReport.timeWindowLabel, "Maand");
+  assert.equal(monthReport.totalItems, 1);
+  assert.equal(yearReport.timeWindowLabel, "Jaar");
+  assert.equal(yearReport.totalItems, 2);
 });
