@@ -170,6 +170,15 @@ const CATEGORY_RULES = [
 
 const DEFAULT_CATEGORY_NAME = "Overig";
 
+const SUMMARY_LANGUAGES = [
+  { key: "nl", label: "Nederlands" },
+  { key: "en", label: "Engels" },
+  { key: "it", label: "Italiaans" },
+  { key: "es", label: "Spaans" },
+  { key: "de", label: "Duits" },
+  { key: "ja", label: "Japans" },
+];
+
 const anthropic = process.env.ANTHROPIC_API_KEY
   ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
   : null;
@@ -438,6 +447,47 @@ async function assignCategoriesWithClaude(items, categoryNames) {
   return results;
 }
 
+async function generateCategorySummariesWithClaude(categoryEntries, languageKey) {
+  const language = SUMMARY_LANGUAGES.find((l) => l.key === languageKey) || SUMMARY_LANGUAGES[0];
+  console.log(`[Claude] Samenvattingen genereren voor ${categoryEntries.length} categorie(ën) in het ${language.label}...`);
+
+  const categoriesText = categoryEntries
+    .map(([category, items], i) => {
+      const articlesText = items
+        .slice(0, 15)
+        .map((item) => `- ${item.title} (${item.source}): ${(item.summary || "").slice(0, 200)}`)
+        .join("\n");
+      return `[${i}] ${category}\n${articlesText}`;
+    })
+    .join("\n\n---\n\n");
+
+  const message = await anthropic.messages.create({
+    model: "claude-haiku-4-5-20251001",
+    max_tokens: 4096,
+    messages: [
+      {
+        role: "user",
+        content: `Schrijf per categorie een beknopte maar informatieve samenvatting in het ${language.label} op basis van de gegeven artikelen. Vat de belangrijkste ontwikkelingen samen in 2 tot 3 alinea's.\n\nCATEGORIEËN EN ARTIKELEN:\n${categoriesText}\n\nGeef ALLEEN een JSON-array terug, zonder uitleg of code-blokken:\n[{"index": 0, "summary": "..."}, ...]`,
+      },
+    ],
+  });
+
+  const text = message.content[0]?.type === "text" ? message.content[0].text.trim() : "[]";
+  const jsonMatch = text.match(/\[[\s\S]*\]/);
+  if (!jsonMatch) return new Map();
+
+  const assignments = JSON.parse(jsonMatch[0]);
+  const summaries = new Map();
+  for (const assignment of assignments) {
+    if (typeof assignment.index === "number" && assignment.summary) {
+      const entry = categoryEntries[assignment.index];
+      if (entry) summaries.set(entry[0], assignment.summary);
+    }
+  }
+  console.log(`[Claude] Samenvattingen klaar: ${summaries.size}/${categoryEntries.length} gegenereerd.`);
+  return summaries;
+}
+
 function isWithinDays(date, days) {
   const threshold = new Date();
   threshold.setDate(threshold.getDate() - days);
@@ -559,6 +609,32 @@ export function renderHtml(report) {
   const categoryHtml = report.categories.length
     ? report.categories
         .map(([category, items]) => {
+          const summary = report.summaries?.get(category);
+          if (report.displayMode === "summary" && summary) {
+            const summaryParagraphs = summary
+              .split(/\n+/)
+              .filter(Boolean)
+              .map((p) => `<p>${escapeHtml(p)}</p>`)
+              .join("");
+            return `<section class="category">
+              <h2>${escapeHtml(category)} <span>${items.length}</span></h2>
+              <div class="ai-summary">${summaryParagraphs}</div>
+              <details class="sources">
+                <summary class="sources-toggle">Bronartikelen (${items.length})</summary>
+                <ul class="items">
+                  ${items
+                    .map(
+                      (item) => `<li>
+                        <a href="${escapeHtml(item.link)}">${escapeHtml(item.title)}</a>
+                        <div class="meta">${escapeHtml(item.source)} | ${item.publishedAt.toLocaleString("nl-NL")}</div>
+                      </li>`,
+                    )
+                    .join("")}
+                </ul>
+              </details>
+            </section>`;
+          }
+
           const headline = items[0];
           return `<section class="category">
             <h2>${escapeHtml(category)} <span>${items.length}</span></h2>
@@ -737,6 +813,42 @@ export function renderHtml(report) {
         padding-left: 20px;
       }
 
+      .ai-summary p {
+        margin: 0 0 12px;
+        line-height: 1.7;
+      }
+
+      .ai-summary p:last-child {
+        margin-bottom: 0;
+      }
+
+      .sources {
+        margin-top: 20px;
+        border-top: 1px solid var(--border);
+        padding-top: 16px;
+      }
+
+      .sources-toggle {
+        cursor: pointer;
+        color: var(--accent);
+        font-size: 0.95rem;
+        list-style: none;
+        user-select: none;
+      }
+
+      .sources-toggle::-webkit-details-marker {
+        display: none;
+      }
+
+      .sources-toggle::before {
+        content: "▶ ";
+        font-size: 0.7em;
+      }
+
+      details[open] .sources-toggle::before {
+        content: "▼ ";
+      }
+
       @media (max-width: 640px) {
         main {
           padding: 20px 14px 48px;
@@ -839,6 +951,8 @@ function renderHomePage(options = {}) {
   const selectedCategories = options.selectedCategories || [];
   const selectedTimeWindowKey = options.selectedTimeWindowKey || DEFAULT_TIME_WINDOW_KEY;
   const categorizationMode = options.categorizationMode || "ai";
+  const displayMode = options.displayMode || "articles";
+  const summaryLanguage = options.summaryLanguage || "nl";
   const initialCategoriesJson = JSON.stringify(selectedCategories);
   return `<!DOCTYPE html>
 <html lang="nl">
@@ -1068,6 +1182,25 @@ function renderHomePage(options = {}) {
             <p class="hint">Eigen categorieen worden als extra trefwoorden gebruikt bij het indelen van artikelen.</p>
           </section>
           <section class="section">
+            <h2>Weergave</h2>
+            <div class="radio-group" id="display-mode-group">
+              <label class="radio-option">
+                <input type="radio" name="displayMode" value="articles" ${displayMode === "articles" ? "checked" : ""} />
+                <span><strong>Artikelen</strong><small>Toon alle artikelen per categorie</small></span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="displayMode" value="summary" ${displayMode === "summary" ? "checked" : ""} />
+                <span><strong>Samenvatting (AI)</strong><small>Genereer een samenvatting per categorie via Claude</small></span>
+              </label>
+            </div>
+            <div id="language-picker" style="margin-top: 14px; display: ${displayMode === "summary" ? "block" : "none"};">
+              <label for="summaryLanguage">Taal van de samenvatting</label>
+              <select id="summaryLanguage" name="summaryLanguage" style="margin-top: 8px;">
+                ${SUMMARY_LANGUAGES.map((l) => `<option value="${escapeHtml(l.key)}" ${l.key === summaryLanguage ? "selected" : ""}>${escapeHtml(l.label)}</option>`).join("")}
+              </select>
+            </div>
+          </section>
+          <section class="section">
             <h2>Categorisatiemethode</h2>
             <div class="radio-group">
               <label class="radio-option">
@@ -1187,6 +1320,16 @@ function renderHomePage(options = {}) {
           input.focus();
         });
       })();
+
+      (() => {
+        const radios = document.querySelectorAll('input[name="displayMode"]');
+        const languagePicker = document.getElementById("language-picker");
+        radios.forEach((radio) => {
+          radio.addEventListener("change", () => {
+            languagePicker.style.display = radio.value === "summary" ? "block" : "none";
+          });
+        });
+      })();
     </script>
   </body>
 </html>`;
@@ -1245,6 +1388,9 @@ const server = http.createServer(async (request, response) => {
       }
     }
 
+    const displayMode = url.searchParams.get("displayMode") === "summary" ? "summary" : "articles";
+    const summaryLanguage = SUMMARY_LANGUAGES.find((l) => l.key === url.searchParams.get("summaryLanguage"))?.key || "nl";
+
     const report = buildReport(feedResults, {
       days: selectedTimeWindow.days,
       timeWindowKey: selectedTimeWindow.key,
@@ -1252,6 +1398,18 @@ const server = http.createServer(async (request, response) => {
       selectedCategories,
       categorizedByClaude,
     });
+    report.displayMode = displayMode;
+    report.summaryLanguage = summaryLanguage;
+    report.summaries = new Map();
+
+    if (displayMode === "summary" && anthropic && report.categories.length > 0) {
+      try {
+        report.summaries = await generateCategorySummariesWithClaude(report.categories, summaryLanguage);
+      } catch (error) {
+        console.error("Samenvatting genereren mislukt, artikelen worden getoond:", error.message);
+      }
+    }
+
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(renderHtml(report));
     return;
