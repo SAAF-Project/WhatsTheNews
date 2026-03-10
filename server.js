@@ -1,6 +1,7 @@
 import http from "node:http";
 import path from "node:path";
 import { URL, fileURLToPath } from "node:url";
+import Anthropic from "@anthropic-ai/sdk";
 
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT || 3000);
@@ -165,6 +166,12 @@ const CATEGORY_RULES = [
 ];
 
 const DEFAULT_CATEGORY_NAME = "Overig";
+
+const anthropic = process.env.ANTHROPIC_API_KEY
+  ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
+  : null;
+
+const CLAUDE_BATCH_SIZE = 50;
 
 function escapeHtml(value) {
   return value
@@ -336,6 +343,64 @@ export function categorizeItem(item, categoryRules = CATEGORY_RULES) {
   return bestRule && bestRule.score > 0 ? bestRule.name : DEFAULT_CATEGORY_NAME;
 }
 
+async function assignCategoriesWithClaude(items, categoryNames) {
+  if (!anthropic || items.length === 0 || categoryNames.length === 0) {
+    return items.map(() => DEFAULT_CATEGORY_NAME);
+  }
+
+  const totalBatches = Math.ceil(items.length / CLAUDE_BATCH_SIZE);
+  console.log(`[Claude] Start categorisatie: ${items.length} artikelen in ${totalBatches} batch(es), categorieën: ${categoryNames.join(", ")}`);
+
+  const results = new Array(items.length).fill(DEFAULT_CATEGORY_NAME);
+  const categoriesText = categoryNames.map((c, i) => `${i + 1}. ${c}`).join("\n");
+
+  for (let start = 0; start < items.length; start += CLAUDE_BATCH_SIZE) {
+    const batchNum = Math.floor(start / CLAUDE_BATCH_SIZE) + 1;
+    const batch = items.slice(start, start + CLAUDE_BATCH_SIZE);
+    console.log(`[Claude] Batch ${batchNum}/${totalBatches}: artikelen ${start}–${start + batch.length - 1} versturen...`);
+
+    const articlesText = batch
+      .map((item, i) => `[${start + i}] Titel: ${item.title}\nSamenvatting: ${(item.summary || "").slice(0, 250)}`)
+      .join("\n\n");
+
+    const message = await anthropic.messages.create({
+      model: "claude-haiku-4-5-20251001",
+      max_tokens: 4096,
+      messages: [
+        {
+          role: "user",
+          content: `Categoriseer elk artikel in precies één van de gegeven categorieën, of geef null als het nergens bij past.\n\nCATEGORIEËN:\n${categoriesText}\n\nARTIKELEN:\n${articlesText}\n\nGeef ALLEEN een JSON-array terug in dit formaat, zonder uitleg of code-blokken:\n[{"index": 0, "category": "exacte categorienaam of null"}, ...]`,
+        },
+      ],
+    });
+
+    const text = message.content[0]?.type === "text" ? message.content[0].text.trim() : "[]";
+    const jsonMatch = text.match(/\[[\s\S]*\]/);
+    if (!jsonMatch) {
+      console.warn(`[Claude] Batch ${batchNum}/${totalBatches}: geen geldige JSON ontvangen, batch overgeslagen.`);
+      continue;
+    }
+
+    const assignments = JSON.parse(jsonMatch[0]);
+    let matched = 0;
+    for (const assignment of assignments) {
+      if (
+        typeof assignment.index === "number" &&
+        assignment.category &&
+        categoryNames.includes(assignment.category)
+      ) {
+        results[assignment.index] = assignment.category;
+        matched++;
+      }
+    }
+    console.log(`[Claude] Batch ${batchNum}/${totalBatches}: ${matched}/${batch.length} artikelen toegewezen aan een categorie.`);
+  }
+
+  const assigned = results.filter((c) => c !== DEFAULT_CATEGORY_NAME).length;
+  console.log(`[Claude] Klaar: ${assigned}/${items.length} artikelen gecategoriseerd, ${items.length - assigned} als Overig.`);
+  return results;
+}
+
 function isWithinDays(date, days) {
   const threshold = new Date();
   threshold.setDate(threshold.getDate() - days);
@@ -386,6 +451,7 @@ export function buildReport(feedResults, options = {}) {
     .flatMap((result) => result.items)
     .filter((item) => isWithinDays(item.publishedAt, days))
     .filter((item) => selectedFeeds.length === 0 || selectedFeeds.includes(item.source))
+    .filter((item) => item.category !== DEFAULT_CATEGORY_NAME)
     .filter((item) => selectedCategories.length === 0 || selectedCategories.includes(item.category))
     .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
 
@@ -424,6 +490,7 @@ export function buildReport(feedResults, options = {}) {
     failedSources,
     selectedFeeds,
     selectedCategories,
+    categorizedByClaude: options.categorizedByClaude ?? false,
   };
 }
 
@@ -440,6 +507,7 @@ export function renderHtml(report) {
   const activeFilters = [
     report.selectedFeeds.length ? `Feeds: ${report.selectedFeeds.join(", ")}` : "Feeds: alle",
     report.selectedCategories.length ? `Categorieen: ${report.selectedCategories.join(", ")}` : "Categorieen: alle",
+    `Categorisatie: ${report.categorizedByClaude ? "Claude AI" : "trefwoorden"}`,
   ].join(" | ");
 
   const failureHtml = report.failedSources.length
@@ -733,6 +801,7 @@ function renderHomePage(options = {}) {
   const selectedFeedKeys = options.selectedFeedKeys || FEEDS.map((feed) => feed.key);
   const selectedCategories = options.selectedCategories || [];
   const selectedTimeWindowKey = options.selectedTimeWindowKey || DEFAULT_TIME_WINDOW_KEY;
+  const categorizationMode = options.categorizationMode || "ai";
   const initialCategoriesJson = JSON.stringify(selectedCategories);
   return `<!DOCTYPE html>
 <html lang="nl">
@@ -864,6 +933,27 @@ function renderHomePage(options = {}) {
         color: var(--muted);
       }
 
+      .radio-group {
+        display: grid;
+        gap: 12px;
+      }
+
+      .radio-option {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        padding: 14px 16px;
+        border-radius: 16px;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.6);
+        cursor: pointer;
+      }
+
+      .radio-option small {
+        display: block;
+        color: var(--muted);
+      }
+
       .selected-category-remove {
         border: 0;
         background: transparent;
@@ -939,6 +1029,19 @@ function renderHomePage(options = {}) {
             </datalist>
             <p class="hint">Geselecteerde categorieen verschijnen hieronder. Het invoerveld blijft leeg zodat je direct een volgende categorie kunt kiezen of invoeren.</p>
             <p class="hint">Eigen categorieen worden als extra trefwoorden gebruikt bij het indelen van artikelen.</p>
+          </section>
+          <section class="section">
+            <h2>Categorisatiemethode</h2>
+            <div class="radio-group">
+              <label class="radio-option">
+                <input type="radio" name="categorizationMode" value="ai" ${categorizationMode === "ai" ? "checked" : ""} />
+                <span><strong>Claude AI</strong><small>Gebruikt de Anthropic API (vereist ANTHROPIC_API_KEY)</small></span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="categorizationMode" value="keywords" ${categorizationMode === "keywords" ? "checked" : ""} />
+                <span><strong>Trefwoorden</strong><small>Snel, geen API-sleutel nodig</small></span>
+              </label>
+            </div>
           </section>
           <button type="submit">Genereer HTML-overzicht</button>
         </form>
@@ -1074,13 +1177,43 @@ const server = http.createServer(async (request, response) => {
     );
     const selectedTimeWindow = getTimeWindow(url.searchParams.get("timeWindow") || DEFAULT_TIME_WINDOW_KEY);
     const selectedCategories = getSelectedCategoriesFromSearchParams(url.searchParams);
+    const useAi = (url.searchParams.get("categorizationMode") || "ai") === "ai";
     const categoryRules = buildCategoryRules(selectedCategories);
     const feedResults = await Promise.all(selectedFeeds.map((feed) => fetchFeed(feed, categoryRules)));
+
+    // Filter eerst op tijdsvenster en geselecteerde feeds, zodat Claude alleen
+    // relevante artikelen verwerkt.
+    const selectedFeedLabels = selectedFeeds.map((feed) => feed.label);
+    const candidateItems = feedResults
+      .flatMap((result) => result.items)
+      .filter((item) => isWithinDays(item.publishedAt, selectedTimeWindow.days))
+      .filter((item) => selectedFeedLabels.length === 0 || selectedFeedLabels.includes(item.source));
+
+    // Categoriseer alleen met de door de gebruiker gekozen categorieën.
+    // Zonder keuze: gebruik alle ingebouwde categorieën.
+    const categoryNames = selectedCategories.length > 0
+      ? selectedCategories
+      : CATEGORY_RULES.map((rule) => rule.name);
+
+    let categorizedByClaude = false;
+    if (useAi && anthropic) {
+      try {
+        const categories = await assignCategoriesWithClaude(candidateItems, categoryNames);
+        candidateItems.forEach((item, i) => {
+          item.category = categories[i];
+        });
+        categorizedByClaude = true;
+      } catch (error) {
+        console.error("Claude categorisatie mislukt, terugvallen op keyword-matching:", error.message);
+      }
+    }
+
     const report = buildReport(feedResults, {
       days: selectedTimeWindow.days,
       timeWindowKey: selectedTimeWindow.key,
       selectedFeeds: selectedFeeds.map((feed) => feed.label),
       selectedCategories,
+      categorizedByClaude,
     });
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(renderHtml(report));

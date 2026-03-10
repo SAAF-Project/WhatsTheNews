@@ -22,15 +22,43 @@ npm start
 
 Open daarna `http://localhost:3000/`.
 
+### Starten met Claude AI-categorisatie
+
+De app kan artikelen via de Anthropic API automatisch categoriseren. Daarvoor is een API-sleutel nodig.
+
+**Optie 1 — inline (eenmalig):**
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-... npm start
+```
+
+**Optie 2 — via een `.env`-bestand (aanbevolen):**
+
+Maak een bestand `.env` aan in de projectmap:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Start daarna met:
+
+```bash
+source .env && npm start
+```
+
+Je API-sleutel vind je op [console.anthropic.com](https://console.anthropic.com) onder **API Keys**. Zonder sleutel valt de app terug op trefwoordgebaseerde categorisatie.
+
 De homepage op `http://localhost:3000/` bevat een formulier waarmee je:
 
 - kunt kiezen welke RSS-feeds worden meegenomen
 - een tijdsvenster kunt kiezen uit dag, week, maand, kwartaal, halfjaar of jaar
 - categorieen kunt filteren via een tekstveld met suggesties
 - eigen categorieen kunt toevoegen als extra trefwoorden voor de indeling
+- kunt kiezen tussen AI-categorisatie (Claude) of trefwoordgebaseerde categorisatie
 
 ## Configuratie
 
+- `ANTHROPIC_API_KEY`: API-sleutel voor Claude AI-categorisatie (optioneel; zonder sleutel worden trefwoorden gebruikt)
 - `PORT`: poort van de HTTP-server
 - `REPORT_WINDOW_DAYS`: aantal dagen terugkijken, standaard `7`
 - `DNB_FEED_URL`: overschrijft de DNB-feed
