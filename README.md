@@ -40,13 +40,13 @@ Maak een bestand `.env` aan in de projectmap:
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-Start daarna met:
+Start daarna gewoon met:
 
 ```bash
-source .env && npm start
+npm start
 ```
 
-Je API-sleutel vind je op [console.anthropic.com](https://console.anthropic.com) onder **API Keys**. Zonder sleutel valt de app terug op trefwoordgebaseerde categorisatie.
+De app laadt `.env` automatisch bij het opstarten. Je API-sleutel vind je op [console.anthropic.com](https://console.anthropic.com) onder **API Keys**. Zonder sleutel valt de app terug op trefwoordgebaseerde categorisatie.
 
 De homepage op `http://localhost:3000/` bevat een formulier waarmee je:
 

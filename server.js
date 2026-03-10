@@ -1,7 +1,10 @@
 import http from "node:http";
+import fs from "node:fs";
 import path from "node:path";
 import { URL, fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
+
+loadEnvFile();
 
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT || 3000);
@@ -172,6 +175,40 @@ const anthropic = process.env.ANTHROPIC_API_KEY
   : null;
 
 const CLAUDE_BATCH_SIZE = 50;
+
+function loadEnvFile(envPath = path.resolve(process.cwd(), ".env")) {
+  if (!fs.existsSync(envPath)) {
+    return;
+  }
+
+  const content = fs.readFileSync(envPath, "utf8");
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) {
+      continue;
+    }
+
+    const separatorIndex = line.indexOf("=");
+    if (separatorIndex === -1) {
+      continue;
+    }
+
+    const key = line.slice(0, separatorIndex).trim();
+    if (!key || process.env[key] !== undefined) {
+      continue;
+    }
+
+    let value = line.slice(separatorIndex + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+
+    process.env[key] = value;
+  }
+}
 
 function escapeHtml(value) {
   return value
