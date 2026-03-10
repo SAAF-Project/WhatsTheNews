@@ -50,6 +50,7 @@ De app laadt `.env` automatisch bij het opstarten. Je API-sleutel vind je op [co
 
 De homepage op `http://localhost:3000/` bevat een formulier waarmee je:
 
+- de interface in het Nederlands of Engels kunt tonen
 - kunt kiezen welke RSS-feeds worden meegenomen
 - een tijdsvenster kunt kiezen uit dag, week, maand, kwartaal, halfjaar of jaar
 - categorieen kunt filteren via een tekstveld met suggesties

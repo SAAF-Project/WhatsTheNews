@@ -11,12 +11,12 @@ const PORT = Number(process.env.PORT || 3000);
 const REPORT_WINDOW_DAYS = Number(process.env.REPORT_WINDOW_DAYS || 7);
 const REQUEST_TIMEOUT_MS = Number(process.env.REQUEST_TIMEOUT_MS || 12000);
 const TIME_WINDOWS = [
-  { key: "dag", label: "Dag", days: 1 },
-  { key: "week", label: "Week", days: 7 },
-  { key: "maand", label: "Maand", days: 30 },
-  { key: "kwartaal", label: "Kwartaal", days: 90 },
-  { key: "halfjaar", label: "Halfjaar", days: 182 },
-  { key: "jaar", label: "Jaar", days: 365 },
+  { key: "dag", days: 1 },
+  { key: "week", days: 7 },
+  { key: "maand", days: 30 },
+  { key: "kwartaal", days: 90 },
+  { key: "halfjaar", days: 182 },
+  { key: "jaar", days: 365 },
 ];
 const DEFAULT_TIME_WINDOW_KEY =
   TIME_WINDOWS.find((windowOption) => windowOption.days === REPORT_WINDOW_DAYS)?.key || "week";
@@ -169,14 +169,203 @@ const CATEGORY_RULES = [
 ];
 
 const DEFAULT_CATEGORY_NAME = "Overig";
-
-const SUMMARY_LANGUAGES = [
+const CATEGORY_LABELS = {
+  "Toezicht en regelgeving": {
+    nl: "Toezicht en regelgeving",
+    en: "Supervision and regulation",
+  },
+  "Monetair en economie": {
+    nl: "Monetair en economie",
+    en: "Monetary policy and economy",
+  },
+  "Banken en financiële stabiliteit": {
+    nl: "Banken en financiële stabiliteit",
+    en: "Banks and financial stability",
+  },
+  "Markten en beleggen": {
+    nl: "Markten en beleggen",
+    en: "Markets and investing",
+  },
+  "Duurzaamheid en ESG": {
+    nl: "Duurzaamheid en ESG",
+    en: "Sustainability and ESG",
+  },
+  "Digitalisering en cyber": {
+    nl: "Digitalisering en cyber",
+    en: "Digitalization and cyber",
+  },
+  [DEFAULT_CATEGORY_NAME]: {
+    nl: "Overig",
+    en: "Other",
+  },
+};
+const APP_LANGUAGES = [
   { key: "nl", label: "Nederlands" },
-  { key: "en", label: "Engels" },
-  { key: "it", label: "Italiaans" },
-  { key: "es", label: "Spaans" },
-  { key: "de", label: "Duits" },
-  { key: "ja", label: "Japans" },
+  { key: "en", label: "English" },
+];
+const LANGUAGE_FLAGS = {
+  nl: "🇳🇱",
+  en: "🇬🇧",
+};
+const UI_TEXT = {
+  nl: {
+    htmlLang: "nl",
+    locale: "nl-NL",
+    appTitle: "SAAF RSS Nieuwsapp",
+    appIntro: "Maak hier je selectie en genereer daarna een HTML-overzicht voor het gekozen tijdsvenster.",
+    languageSwitcher: "Taal",
+    feedsHeading: "RSS feeds",
+    timeWindowHeading: "Tijdsvenster",
+    timeWindowLabel: "Kies hoe ver je wilt terugkijken.",
+    categoriesHeading: "Categorieen",
+    categoriesLabel: "Voeg categorieen een voor een toe.",
+    categoryPlaceholder: "Bijvoorbeeld: Toezicht en regelgeving",
+    addCategory: "Voeg toe",
+    selectedCategoriesHint: "Geselecteerde categorieen verschijnen hieronder. Het invoerveld blijft leeg zodat je direct een volgende categorie kunt kiezen of invoeren.",
+    customCategoriesHint: "Eigen categorieen worden als extra trefwoorden gebruikt bij het indelen van artikelen.",
+    noSelectedCategories: "Nog geen categorieen geselecteerd.",
+    removeCategory: "Verwijder",
+    displayHeading: "Weergave",
+    displayArticles: "Artikelen",
+    displayArticlesHint: "Toon alle artikelen per categorie",
+    displaySummary: "Samenvatting (AI)",
+    displaySummaryHint: "Genereer een samenvatting per categorie via Claude",
+    summaryLanguage: "Taal van de samenvatting",
+    categorizationHeading: "Categorisatiemethode",
+    categorizationAiHint: "Gebruikt de Anthropic API (vereist ANTHROPIC_API_KEY)",
+    categorizationKeywords: "Trefwoorden",
+    categorizationKeywordsHint: "Snel, geen API-sleutel nodig",
+    submit: "Genereer HTML-overzicht",
+    envHint: "Optioneel kun je <code>DNB_FEED_URL</code>, <code>AFM_FEED_URL</code>, <code>FD_FEED_URL</code>, <code>REPORT_WINDOW_DAYS</code> en <code>PORT</code> via environment variables overschrijven.",
+    overviewTitle: (timeWindowLabel) => `${timeWindowLabel}overzicht financieel nieuws`,
+    generatedAt: "Gegenereerd op",
+    reportTimeWindow: "Tijdsvenster",
+    totalItems: "Totaal berichten",
+    feedsLabel: "Feeds",
+    categoriesFilterLabel: "Categorieen",
+    sourceBreakdown: "Bronverdeling",
+    backToDashboard: "Terug naar dashboard",
+    feedsAll: "alle",
+    categoriesAll: "alle",
+    categorizationUsed: "Categorisatie",
+    categorizationAi: "Claude AI",
+    categorizationKeywordsUsed: "trefwoorden",
+    sourcesWithErrors: "Bronnen met fouten",
+    unknownError: "Onbekende fout",
+    sourceArticles: "Bronartikelen",
+    topRecentItem: "Belangrijkste recente item",
+    noSummaryAvailable: "Geen samenvatting beschikbaar.",
+    noResultsTitle: "Geen resultaten",
+    noResultsBody: "Er zijn geen publicaties binnen het ingestelde tijdvenster gevonden.",
+    introWithResults: (timeWindowLabel, count, topCategories) =>
+      `In de afgelopen ${timeWindowLabel.toLowerCase()} zijn ${count} berichten gevonden. De meeste aandacht ging naar ${topCategories}.`,
+    introWithoutResults: (timeWindowLabel) =>
+      `Er zijn geen berichten gevonden in de afgelopen ${timeWindowLabel.toLowerCase()}.`,
+    articleCount: "artikelen",
+    methodNotAllowed: "Method not allowed",
+    notFound: "Not found",
+  },
+  en: {
+    htmlLang: "en",
+    locale: "en-GB",
+    appTitle: "SAAF RSS News App",
+    appIntro: "Make your selection here and generate an HTML overview for the chosen time window.",
+    languageSwitcher: "Language",
+    feedsHeading: "RSS feeds",
+    timeWindowHeading: "Time window",
+    timeWindowLabel: "Choose how far back you want to look.",
+    categoriesHeading: "Categories",
+    categoriesLabel: "Add categories one by one.",
+    categoryPlaceholder: "For example: Supervision and regulation",
+    addCategory: "Add",
+    selectedCategoriesHint: "Selected categories appear below. The input stays empty so you can immediately choose or enter the next category.",
+    customCategoriesHint: "Custom categories are used as extra keywords when classifying articles.",
+    noSelectedCategories: "No categories selected yet.",
+    removeCategory: "Remove",
+    displayHeading: "Display",
+    displayArticles: "Articles",
+    displayArticlesHint: "Show all articles per category",
+    displaySummary: "Summary (AI)",
+    displaySummaryHint: "Generate a summary per category via Claude",
+    summaryLanguage: "Summary language",
+    categorizationHeading: "Categorization method",
+    categorizationAiHint: "Uses the Anthropic API (requires ANTHROPIC_API_KEY)",
+    categorizationKeywords: "Keywords",
+    categorizationKeywordsHint: "Fast, no API key required",
+    submit: "Generate HTML overview",
+    envHint: "Optionally, you can override <code>DNB_FEED_URL</code>, <code>AFM_FEED_URL</code>, <code>FD_FEED_URL</code>, <code>REPORT_WINDOW_DAYS</code> and <code>PORT</code> via environment variables.",
+    overviewTitle: (timeWindowLabel) => `${timeWindowLabel} overview financial news`,
+    generatedAt: "Generated at",
+    reportTimeWindow: "Time window",
+    totalItems: "Total articles",
+    feedsLabel: "Feeds",
+    categoriesFilterLabel: "Categories",
+    sourceBreakdown: "Source breakdown",
+    backToDashboard: "Back to dashboard",
+    feedsAll: "all",
+    categoriesAll: "all",
+    categorizationUsed: "Categorization",
+    categorizationAi: "Claude AI",
+    categorizationKeywordsUsed: "keywords",
+    sourcesWithErrors: "Sources with errors",
+    unknownError: "Unknown error",
+    sourceArticles: "Source articles",
+    topRecentItem: "Most recent key item",
+    noSummaryAvailable: "No summary available.",
+    noResultsTitle: "No results",
+    noResultsBody: "No publications were found within the selected time window.",
+    introWithResults: (timeWindowLabel, count, topCategories) =>
+      `In the past ${timeWindowLabel.toLowerCase()}, ${count} articles were found. Most attention went to ${topCategories}.`,
+    introWithoutResults: (timeWindowLabel) => `No articles were found in the past ${timeWindowLabel.toLowerCase()}.`,
+    articleCount: "articles",
+    methodNotAllowed: "Method not allowed",
+    notFound: "Not found",
+  },
+};
+const TIME_WINDOW_LABELS = {
+  nl: {
+    dag: "Dag",
+    week: "Week",
+    maand: "Maand",
+    kwartaal: "Kwartaal",
+    halfjaar: "Halfjaar",
+    jaar: "Jaar",
+  },
+  en: {
+    dag: "Day",
+    week: "Week",
+    maand: "Month",
+    kwartaal: "Quarter",
+    halfjaar: "Half-year",
+    jaar: "Year",
+  },
+};
+
+const SUMMARY_LANGUAGE_LABELS = {
+  nl: {
+    nl: "Nederlands",
+    en: "Engels",
+    it: "Italiaans",
+    es: "Spaans",
+    de: "Duits",
+    ja: "Japans",
+  },
+  en: {
+    nl: "Dutch",
+    en: "English",
+    it: "Italian",
+    es: "Spanish",
+    de: "German",
+    ja: "Japanese",
+  },
+};
+const SUMMARY_LANGUAGES = [
+  { key: "nl" },
+  { key: "en" },
+  { key: "it" },
+  { key: "es" },
+  { key: "de" },
+  { key: "ja" },
 ];
 
 const anthropic = process.env.ANTHROPIC_API_KEY
@@ -283,7 +472,10 @@ function splitCategoryInput(value) {
 }
 
 function getSelectedCategoriesFromSearchParams(searchParams) {
-  const categories = searchParams.getAll("categories").flatMap((value) => splitCategoryInput(value));
+  const categories = searchParams
+    .getAll("categories")
+    .flatMap((value) => splitCategoryInput(value))
+    .map((value) => getCanonicalCategoryName(value));
   return uniqueByName(categories);
 }
 
@@ -293,6 +485,46 @@ function getTimeWindow(windowKey = DEFAULT_TIME_WINDOW_KEY) {
     TIME_WINDOWS.find((windowOption) => windowOption.key === DEFAULT_TIME_WINDOW_KEY) ||
     TIME_WINDOWS[1]
   );
+}
+
+function getAppLanguage(languageKey = "nl") {
+  return APP_LANGUAGES.find((language) => language.key === languageKey) || APP_LANGUAGES[0];
+}
+
+function getUiText(languageKey = "nl") {
+  return UI_TEXT[getAppLanguage(languageKey).key];
+}
+
+function getCategoryDisplayName(categoryName, languageKey = "nl") {
+  const labels = CATEGORY_LABELS[categoryName];
+  if (!labels) {
+    return categoryName;
+  }
+
+  return labels[getAppLanguage(languageKey).key] || labels.nl || categoryName;
+}
+
+function getCanonicalCategoryName(categoryName) {
+  const normalizedInput = normalizeCategoryName(categoryName).toLowerCase();
+  if (!normalizedInput) {
+    return "";
+  }
+
+  const canonicalNames = Object.keys(CATEGORY_LABELS);
+  for (const canonicalName of canonicalNames) {
+    const labels = CATEGORY_LABELS[canonicalName];
+    const candidates = [canonicalName, labels.nl, labels.en].filter(Boolean);
+    if (candidates.some((candidate) => normalizeCategoryName(candidate).toLowerCase() === normalizedInput)) {
+      return canonicalName;
+    }
+  }
+
+  return normalizeCategoryName(categoryName);
+}
+
+function getTimeWindowLabel(windowKey, languageKey = "nl") {
+  const labels = TIME_WINDOW_LABELS[getAppLanguage(languageKey).key] || TIME_WINDOW_LABELS.nl;
+  return labels[windowKey] || labels.week;
 }
 
 function uniqueByName(values) {
@@ -449,7 +681,8 @@ async function assignCategoriesWithClaude(items, categoryNames) {
 
 async function generateCategorySummariesWithClaude(categoryEntries, languageKey) {
   const language = SUMMARY_LANGUAGES.find((l) => l.key === languageKey) || SUMMARY_LANGUAGES[0];
-  console.log(`[Claude] Samenvattingen genereren voor ${categoryEntries.length} categorie(ën) in het ${language.label}...`);
+  const languageLabel = SUMMARY_LANGUAGE_LABELS.nl[language.key] || language.key;
+  console.log(`[Claude] Samenvattingen genereren voor ${categoryEntries.length} categorie(ën) in het ${languageLabel}...`);
 
   const categoriesText = categoryEntries
     .map(([category, items], i) => {
@@ -467,7 +700,7 @@ async function generateCategorySummariesWithClaude(categoryEntries, languageKey)
     messages: [
       {
         role: "user",
-        content: `Schrijf per categorie een beknopte maar informatieve samenvatting in het ${language.label} op basis van de gegeven artikelen. Vat de belangrijkste ontwikkelingen samen in 2 tot 3 alinea's.\n\nCATEGORIEËN EN ARTIKELEN:\n${categoriesText}\n\nGeef ALLEEN een JSON-array terug, zonder uitleg of code-blokken:\n[{"index": 0, "summary": "..."}, ...]`,
+        content: `Schrijf per categorie een beknopte maar informatieve samenvatting in het ${languageLabel} op basis van de gegeven artikelen. Vat de belangrijkste ontwikkelingen samen in 2 tot 3 alinea's.\n\nCATEGORIEËN EN ARTIKELEN:\n${categoriesText}\n\nGeef ALLEEN een JSON-array terug, zonder uitleg of code-blokken:\n[{"index": 0, "summary": "..."}, ...]`,
       },
     ],
   });
@@ -530,6 +763,9 @@ async function fetchFeed(feed, categoryRules = CATEGORY_RULES) {
 
 export function buildReport(feedResults, options = {}) {
   const timeWindow = getTimeWindow(options.timeWindowKey);
+  const language = getAppLanguage(options.lang);
+  const ui = getUiText(language.key);
+  const timeWindowLabel = getTimeWindowLabel(timeWindow.key, language.key);
   const days = Number(options.days || timeWindow.days);
   const selectedCategories = uniqueByName(options.selectedCategories || []);
   const selectedFeeds = uniqueByName(options.selectedFeeds || []);
@@ -558,18 +794,20 @@ export function buildReport(feedResults, options = {}) {
   const failedSources = feedResults.filter(
     (result) => result.error && (selectedFeeds.length === 0 || selectedFeeds.includes(result.feed.label)),
   );
+  const topCategories = categoryEntries
+    .slice(0, 3)
+    .map(([name, items]) => `${getCategoryDisplayName(name, language.key)} (${items.length})`)
+    .join(", ");
   const intro = recentItems.length
-    ? `In de afgelopen ${timeWindow.label.toLowerCase()} zijn ${recentItems.length} berichten gevonden. De meeste aandacht ging naar ${categoryEntries
-        .slice(0, 3)
-        .map(([name, items]) => `${name} (${items.length})`)
-        .join(", ")}.`
-    : `Er zijn geen berichten gevonden in de afgelopen ${timeWindow.label.toLowerCase()}.`;
+    ? ui.introWithResults(timeWindowLabel, recentItems.length, topCategories)
+    : ui.introWithoutResults(timeWindowLabel);
 
   return {
     generatedAt: new Date(),
     days,
+    lang: language.key,
     timeWindowKey: timeWindow.key,
-    timeWindowLabel: timeWindow.label,
+    timeWindowLabel,
     intro,
     totalItems: recentItems.length,
     sourceCounts,
@@ -582,26 +820,33 @@ export function buildReport(feedResults, options = {}) {
 }
 
 export function renderHtml(report) {
-  const reportHeading = `${report.timeWindowLabel}overzicht financieel nieuws`;
+  const ui = getUiText(report.lang);
+  const reportHeading = ui.overviewTitle(report.timeWindowLabel);
   const sourceSummary = FEEDS.filter(
     (feed) => report.selectedFeeds.length === 0 || report.selectedFeeds.includes(feed.label),
   ).map((feed) => {
     const count = report.sourceCounts[feed.label] || 0;
     const note = feed.note ? `<div class="feed-note">${escapeHtml(feed.note)}</div>` : "";
-    return `<li><strong>${escapeHtml(feed.label)}</strong>: ${count} artikelen${note}</li>`;
+    return `<li><strong>${escapeHtml(feed.label)}</strong>: ${count} ${escapeHtml(ui.articleCount)}${note}</li>`;
   }).join("");
 
   const activeFilters = [
-    report.selectedFeeds.length ? `Feeds: ${report.selectedFeeds.join(", ")}` : "Feeds: alle",
-    report.selectedCategories.length ? `Categorieen: ${report.selectedCategories.join(", ")}` : "Categorieen: alle",
-    `Categorisatie: ${report.categorizedByClaude ? "Claude AI" : "trefwoorden"}`,
+    report.selectedFeeds.length
+      ? `${ui.feedsLabel}: ${report.selectedFeeds.join(", ")}`
+      : `${ui.feedsLabel}: ${ui.feedsAll}`,
+    report.selectedCategories.length
+      ? `${ui.categoriesFilterLabel}: ${report.selectedCategories
+          .map((category) => getCategoryDisplayName(category, report.lang))
+          .join(", ")}`
+      : `${ui.categoriesFilterLabel}: ${ui.categoriesAll}`,
+    `${ui.categorizationUsed}: ${report.categorizedByClaude ? ui.categorizationAi : ui.categorizationKeywordsUsed}`,
   ].join(" | ");
 
   const failureHtml = report.failedSources.length
-    ? `<section class="warnings"><h2>Bronnen met fouten</h2><ul>${report.failedSources
+    ? `<section class="warnings"><h2>${ui.sourcesWithErrors}</h2><ul>${report.failedSources
         .map(
           (result) =>
-            `<li><strong>${escapeHtml(result.feed.label)}</strong>: ${escapeHtml(result.error || "Onbekende fout")}</li>`,
+            `<li><strong>${escapeHtml(result.feed.label)}</strong>: ${escapeHtml(result.error || ui.unknownError)}</li>`,
         )
         .join("")}</ul></section>`
     : "";
@@ -617,16 +862,16 @@ export function renderHtml(report) {
               .map((p) => `<p>${escapeHtml(p)}</p>`)
               .join("");
             return `<section class="category">
-              <h2>${escapeHtml(category)} <span>${items.length}</span></h2>
+              <h2>${escapeHtml(getCategoryDisplayName(category, report.lang))} <span>${items.length}</span></h2>
               <div class="ai-summary">${summaryParagraphs}</div>
               <details class="sources">
-                <summary class="sources-toggle">Bronartikelen (${items.length})</summary>
+                <summary class="sources-toggle">${ui.sourceArticles} (${items.length})</summary>
                 <ul class="items">
                   ${items
                     .map(
                       (item) => `<li>
                         <a href="${escapeHtml(item.link)}">${escapeHtml(item.title)}</a>
-                        <div class="meta">${escapeHtml(item.source)} | ${item.publishedAt.toLocaleString("nl-NL")}</div>
+                        <div class="meta">${escapeHtml(item.source)} | ${item.publishedAt.toLocaleString(getUiText(report.lang).locale)}</div>
                       </li>`,
                     )
                     .join("")}
@@ -637,8 +882,8 @@ export function renderHtml(report) {
 
           const headline = items[0];
           return `<section class="category">
-            <h2>${escapeHtml(category)} <span>${items.length}</span></h2>
-            <p class="category-summary">Belangrijkste recente item: <a href="${escapeHtml(headline.link)}">${escapeHtml(
+            <h2>${escapeHtml(getCategoryDisplayName(category, report.lang))} <span>${items.length}</span></h2>
+            <p class="category-summary">${ui.topRecentItem}: <a href="${escapeHtml(headline.link)}">${escapeHtml(
               headline.title,
             )}</a> (${escapeHtml(headline.source)}).</p>
             <ul class="items">
@@ -646,8 +891,8 @@ export function renderHtml(report) {
                 .map(
                   (item) => `<li>
                     <a href="${escapeHtml(item.link)}">${escapeHtml(item.title)}</a>
-                    <div class="meta">${escapeHtml(item.source)} | ${item.publishedAt.toLocaleString("nl-NL")}</div>
-                    <p>${escapeHtml(item.summary || "Geen samenvatting beschikbaar.")}</p>
+                    <div class="meta">${escapeHtml(item.source)} | ${item.publishedAt.toLocaleString(getUiText(report.lang).locale)}</div>
+                    <p>${escapeHtml(item.summary || ui.noSummaryAvailable)}</p>
                   </li>`,
                 )
                 .join("")}
@@ -655,10 +900,10 @@ export function renderHtml(report) {
           </section>`;
         })
         .join("")
-    : `<section class="category"><h2>Geen resultaten</h2><p>Er zijn geen publicaties binnen het ingestelde tijdvenster gevonden.</p></section>`;
+    : `<section class="category"><h2>${ui.noResultsTitle}</h2><p>${ui.noResultsBody}</p></section>`;
 
   return `<!DOCTYPE html>
-<html lang="nl">
+<html lang="${escapeHtml(ui.htmlLang)}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -707,7 +952,41 @@ export function renderHtml(report) {
       }
 
       .hero {
+        position: relative;
         padding: 32px;
+      }
+
+      .topbar {
+        position: absolute;
+        top: 18px;
+        right: 18px;
+      }
+
+      .language-switcher {
+        display: inline-flex;
+        gap: 6px;
+        padding: 6px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.82);
+      }
+
+      .language-button {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        font-size: 1.15rem;
+      }
+
+      .language-button.active {
+        background: white;
+        border-color: var(--border);
+        box-shadow: 0 4px 12px rgba(18, 35, 43, 0.12);
       }
 
       h1,
@@ -866,32 +1145,52 @@ export function renderHtml(report) {
   <body>
     <main>
       <section class="hero">
+        <div class="topbar">
+          ${renderLanguageSwitcher(report.lang)}
+        </div>
         <h1>${escapeHtml(reportHeading)}</h1>
         <p class="lede">${escapeHtml(report.intro)}</p>
         <div class="grid">
           <div class="stat">
-            <div>Gegenereerd op</div>
-            <strong>${escapeHtml(report.generatedAt.toLocaleString("nl-NL"))}</strong>
+            <div>${ui.generatedAt}</div>
+            <strong>${escapeHtml(report.generatedAt.toLocaleString(ui.locale))}</strong>
           </div>
           <div class="stat">
-            <div>Tijdsvenster</div>
+            <div>${ui.reportTimeWindow}</div>
             <strong>${escapeHtml(report.timeWindowLabel)}</strong>
           </div>
           <div class="stat">
-            <div>Totaal berichten</div>
+            <div>${ui.totalItems}</div>
             <strong>${report.totalItems}</strong>
           </div>
         </div>
         <p class="meta" style="margin-top: 18px;">${escapeHtml(activeFilters)}</p>
-        <h2 style="margin-top: 28px;">Bronverdeling <span>DNB, AFM, FD</span></h2>
+        <h2 style="margin-top: 28px;">${ui.sourceBreakdown} <span>DNB, AFM, FD</span></h2>
         <ul>${sourceSummary}</ul>
         <div class="hero-actions">
-          <a class="button-link" href="/">Terug naar dashboard</a>
+          <a class="button-link" href="/?lang=${escapeHtml(report.lang)}">${ui.backToDashboard}</a>
         </div>
       </section>
       ${failureHtml}
       ${categoryHtml}
     </main>
+    <script>
+      (() => {
+        const buttons = document.querySelectorAll("[data-language-button]");
+        buttons.forEach((button) => {
+          button.addEventListener("click", () => {
+            const targetLang = button.dataset.langTarget;
+            if (!targetLang) {
+              return;
+            }
+
+            const params = new URLSearchParams(window.location.search);
+            params.set("lang", targetLang);
+            window.location.href = "/report?" + params.toString();
+          });
+        });
+      })();
+    </script>
   </body>
 </html>`;
 }
@@ -909,9 +1208,9 @@ function renderFeedOptions(selectedFeedKeys = FEEDS.map((feed) => feed.key)) {
   }).join("");
 }
 
-function renderCategorySuggestions() {
+function renderCategorySuggestions(languageKey = "nl") {
   return getCategorySuggestions()
-    .map((category) => `<option value="${escapeHtml(category)}"></option>`)
+    .map((category) => `<option value="${escapeHtml(getCategoryDisplayName(category, languageKey))}"></option>`)
     .join("");
 }
 
@@ -924,29 +1223,64 @@ function renderSelectedCategoryInputs(selectedCategories = []) {
     .join("");
 }
 
-function renderSelectedCategoryList(selectedCategories = []) {
+function renderSelectedCategoryList(selectedCategories = [], languageKey = "nl") {
+  const ui = getUiText(languageKey);
   if (selectedCategories.length === 0) {
-    return `<li class="selected-categories-empty">Nog geen categorieen geselecteerd.</li>`;
+    return `<li class="selected-categories-empty">${ui.noSelectedCategories}</li>`;
   }
 
   return selectedCategories
     .map(
       (category) => `<li class="selected-category-item" data-category-item="${escapeHtml(category)}">
-        <span>${escapeHtml(category)}</span>
-        <button type="button" class="selected-category-remove" data-remove-category="${escapeHtml(category)}" aria-label="Verwijder ${escapeHtml(category)}">Verwijder</button>
+        <span>${escapeHtml(getCategoryDisplayName(category, languageKey))}</span>
+        <button type="button" class="selected-category-remove" data-remove-category="${escapeHtml(category)}" aria-label="${ui.removeCategory} ${escapeHtml(category)}">${ui.removeCategory}</button>
       </li>`,
     )
     .join("");
 }
 
-function renderTimeWindowOptions(selectedTimeWindowKey = DEFAULT_TIME_WINDOW_KEY) {
+function renderTimeWindowOptions(selectedTimeWindowKey = DEFAULT_TIME_WINDOW_KEY, languageKey = "nl") {
   return TIME_WINDOWS.map((windowOption) => {
     const selected = windowOption.key === selectedTimeWindowKey ? "selected" : "";
-    return `<option value="${escapeHtml(windowOption.key)}" ${selected}>${escapeHtml(windowOption.label)}</option>`;
+    return `<option value="${escapeHtml(windowOption.key)}" ${selected}>${escapeHtml(getTimeWindowLabel(windowOption.key, languageKey))}</option>`;
   }).join("");
 }
 
+function renderAppLanguageOptions(selectedLanguageKey = "nl") {
+  return APP_LANGUAGES.map((language) => {
+    const selected = language.key === selectedLanguageKey ? "selected" : "";
+    return `<option value="${escapeHtml(language.key)}" ${selected}>${escapeHtml(language.label)}</option>`;
+  }).join("");
+}
+
+function renderSummaryLanguageOptions(summaryLanguageKey = "nl", interfaceLanguageKey = "nl") {
+  const labels = SUMMARY_LANGUAGE_LABELS[getAppLanguage(interfaceLanguageKey).key] || SUMMARY_LANGUAGE_LABELS.nl;
+  return SUMMARY_LANGUAGES.map((language) => {
+    const selected = language.key === summaryLanguageKey ? "selected" : "";
+    return `<option value="${escapeHtml(language.key)}" ${selected}>${escapeHtml(labels[language.key] || language.key)}</option>`;
+  }).join("");
+}
+
+function renderLanguageSwitcher(currentLanguageKey = "nl") {
+  return `<div class="language-switcher" aria-label="${escapeHtml(getUiText(currentLanguageKey).languageSwitcher)}">
+    ${APP_LANGUAGES.map((language) => {
+      const isActive = language.key === currentLanguageKey;
+      return `<button
+        type="button"
+        class="language-button${isActive ? " active" : ""}"
+        data-language-button
+        data-lang-target="${escapeHtml(language.key)}"
+        aria-pressed="${isActive ? "true" : "false"}"
+        aria-label="${escapeHtml(language.label)}"
+        title="${escapeHtml(language.label)}"
+      >${LANGUAGE_FLAGS[language.key] || language.key.toUpperCase()}</button>`;
+    }).join("")}
+  </div>`;
+}
+
 function renderHomePage(options = {}) {
+  const lang = getAppLanguage(options.lang).key;
+  const ui = getUiText(lang);
   const selectedFeedKeys = options.selectedFeedKeys || FEEDS.map((feed) => feed.key);
   const selectedCategories = options.selectedCategories || [];
   const selectedTimeWindowKey = options.selectedTimeWindowKey || DEFAULT_TIME_WINDOW_KEY;
@@ -955,11 +1289,11 @@ function renderHomePage(options = {}) {
   const summaryLanguage = options.summaryLanguage || "nl";
   const initialCategoriesJson = JSON.stringify(selectedCategories);
   return `<!DOCTYPE html>
-<html lang="nl">
+<html lang="${escapeHtml(ui.htmlLang)}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>SAAF RSS Nieuwsapp</title>
+    <title>${ui.appTitle}</title>
     <style>
       :root {
         --bg: #f4efe7;
@@ -985,12 +1319,46 @@ function renderHomePage(options = {}) {
       }
 
       article {
+        position: relative;
         width: 100%;
         background: var(--panel);
         border: 1px solid var(--border);
         border-radius: 24px;
         padding: 32px;
         box-shadow: 0 18px 50px rgba(18, 35, 43, 0.12);
+      }
+
+      .topbar {
+        position: absolute;
+        top: 18px;
+        right: 18px;
+      }
+
+      .language-switcher {
+        display: inline-flex;
+        gap: 6px;
+        padding: 6px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.82);
+      }
+
+      .language-button {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        font-size: 1.15rem;
+      }
+
+      .language-button.active {
+        background: white;
+        border-color: var(--border);
+        box-shadow: 0 4px 12px rgba(18, 35, 43, 0.12);
       }
 
       form {
@@ -1140,82 +1508,86 @@ function renderHomePage(options = {}) {
   <body>
     <main>
       <article>
-        <h1>SAAF RSS Nieuwsapp</h1>
-        <p>Maak hier je selectie en genereer daarna een HTML-overzicht voor het gekozen tijdsvenster.</p>
-        <form action="/report" method="get">
+        <div class="topbar">
+          ${renderLanguageSwitcher(lang)}
+        </div>
+        <h1>${ui.appTitle}</h1>
+        <p>${ui.appIntro}</p>
+        <form action="/report" method="get" id="dashboard-form">
+          <input type="hidden" name="lang" value="${escapeHtml(lang)}" />
           <section class="section">
-            <h2>RSS feeds</h2>
+            <h2>${ui.feedsHeading}</h2>
             <div class="feeds">${renderFeedOptions(selectedFeedKeys)}</div>
           </section>
           <section class="section">
-            <h2>Tijdsvenster</h2>
-            <label for="time-window">Kies hoe ver je wilt terugkijken.</label>
+            <h2>${ui.timeWindowHeading}</h2>
+            <label for="time-window">${ui.timeWindowLabel}</label>
             <select id="time-window" name="timeWindow">
-              ${renderTimeWindowOptions(selectedTimeWindowKey)}
+              ${renderTimeWindowOptions(selectedTimeWindowKey, lang)}
             </select>
           </section>
           <section class="section">
-            <h2>Categorieen</h2>
-            <label for="category-input">Voeg categorieen een voor een toe.</label>
-            <div class="category-picker" data-category-picker data-initial-categories='${escapeHtml(initialCategoriesJson)}'>
+            <h2>${ui.categoriesHeading}</h2>
+            <label for="category-input">${ui.categoriesLabel}</label>
+            <div class="category-picker" data-category-picker data-empty-state="${escapeHtml(ui.noSelectedCategories)}" data-remove-label="${escapeHtml(ui.removeCategory)}" data-initial-categories='${escapeHtml(initialCategoriesJson)}'>
               <div class="category-input-row">
                 <input
                   id="category-input"
                   type="text"
                   list="category-suggestions"
-                  placeholder="Bijvoorbeeld: Toezicht en regelgeving"
+                  placeholder="${escapeHtml(ui.categoryPlaceholder)}"
                   autocomplete="off"
                 />
-                <button type="button" data-add-category>Voeg toe</button>
+                <button type="button" data-add-category>${ui.addCategory}</button>
               </div>
               <div data-category-inputs>
                 ${renderSelectedCategoryInputs(selectedCategories)}
               </div>
               <ul class="selected-categories" data-selected-categories>
-                ${renderSelectedCategoryList(selectedCategories)}
+                ${renderSelectedCategoryList(selectedCategories, lang)}
               </ul>
             </div>
             <datalist id="category-suggestions">
-              ${renderCategorySuggestions()}
+              ${renderCategorySuggestions(lang)}
             </datalist>
-            <p class="hint">Geselecteerde categorieen verschijnen hieronder. Het invoerveld blijft leeg zodat je direct een volgende categorie kunt kiezen of invoeren.</p>
-            <p class="hint">Eigen categorieen worden als extra trefwoorden gebruikt bij het indelen van artikelen.</p>
+            <p class="hint">${ui.selectedCategoriesHint}</p>
+            <p class="hint">${ui.customCategoriesHint}</p>
           </section>
           <section class="section">
-            <h2>Weergave</h2>
+            <h2>${ui.displayHeading}</h2>
             <div class="radio-group" id="display-mode-group">
               <label class="radio-option">
                 <input type="radio" name="displayMode" value="articles" ${displayMode === "articles" ? "checked" : ""} />
-                <span><strong>Artikelen</strong><small>Toon alle artikelen per categorie</small></span>
+                <span><strong>${ui.displayArticles}</strong><small>${ui.displayArticlesHint}</small></span>
               </label>
               <label class="radio-option">
                 <input type="radio" name="displayMode" value="summary" ${displayMode === "summary" ? "checked" : ""} />
-                <span><strong>Samenvatting (AI)</strong><small>Genereer een samenvatting per categorie via Claude</small></span>
+                <span><strong>${ui.displaySummary}</strong><small>${ui.displaySummaryHint}</small></span>
               </label>
             </div>
             <div id="language-picker" style="margin-top: 14px; display: ${displayMode === "summary" ? "block" : "none"};">
-              <label for="summaryLanguage">Taal van de samenvatting</label>
+              <label for="summaryLanguage">${ui.summaryLanguage}</label>
               <select id="summaryLanguage" name="summaryLanguage" style="margin-top: 8px;">
-                ${SUMMARY_LANGUAGES.map((l) => `<option value="${escapeHtml(l.key)}" ${l.key === summaryLanguage ? "selected" : ""}>${escapeHtml(l.label)}</option>`).join("")}
+                ${renderSummaryLanguageOptions(summaryLanguage, lang)}
               </select>
             </div>
           </section>
           <section class="section">
-            <h2>Categorisatiemethode</h2>
+            <h2>${ui.categorizationHeading}</h2>
             <div class="radio-group">
               <label class="radio-option">
                 <input type="radio" name="categorizationMode" value="ai" ${categorizationMode === "ai" ? "checked" : ""} />
-                <span><strong>Claude AI</strong><small>Gebruikt de Anthropic API (vereist ANTHROPIC_API_KEY)</small></span>
+                <span><strong>${ui.categorizationAi}</strong><small>${ui.categorizationAiHint}</small></span>
               </label>
               <label class="radio-option">
                 <input type="radio" name="categorizationMode" value="keywords" ${categorizationMode === "keywords" ? "checked" : ""} />
-                <span><strong>Trefwoorden</strong><small>Snel, geen API-sleutel nodig</small></span>
+                <span><strong>${ui.categorizationKeywords}</strong><small>${ui.categorizationKeywordsHint}</small></span>
               </label>
             </div>
           </section>
-          <button type="submit">Genereer HTML-overzicht</button>
+          <button type="submit">${ui.submit}</button>
         </form>
-        <p class="hint">Optioneel kun je <code>DNB_FEED_URL</code>, <code>AFM_FEED_URL</code>, <code>FD_FEED_URL</code>, <code>REPORT_WINDOW_DAYS</code> en <code>PORT</code> via environment variables overschrijven.</p>
+        <p class="hint">${ui.envHint}</p>
       </article>
     </main>
     <script>
@@ -1229,7 +1601,8 @@ function renderHomePage(options = {}) {
         const addButton = picker.querySelector("[data-add-category]");
         const inputsContainer = picker.querySelector("[data-category-inputs]");
         const list = picker.querySelector("[data-selected-categories]");
-        const emptyState = "Nog geen categorieen geselecteerd.";
+        const emptyState = picker.dataset.emptyState;
+        const removeLabel = picker.dataset.removeLabel;
         const initialCategories = JSON.parse(picker.dataset.initialCategories || "[]");
         const selectedCategories = new Map();
 
@@ -1269,9 +1642,13 @@ function renderHomePage(options = {}) {
                 escapeHtml(category) +
                 '</span><button type="button" class="selected-category-remove" data-remove-category="' +
                 escapeHtml(category) +
-                '" aria-label="Verwijder ' +
+                '" aria-label="' +
+                escapeHtml(removeLabel) +
+                " " +
                 escapeHtml(category) +
-                '">Verwijder</button></li>',
+                '">' +
+                escapeHtml(removeLabel) +
+                "</button></li>",
             )
             .join("");
         };
@@ -1330,6 +1707,28 @@ function renderHomePage(options = {}) {
           });
         });
       })();
+
+      (() => {
+        const form = document.getElementById("dashboard-form");
+        const buttons = document.querySelectorAll("[data-language-button]");
+        buttons.forEach((button) => {
+          button.addEventListener("click", () => {
+            const targetLang = button.dataset.langTarget;
+            if (!form || !targetLang) {
+              return;
+            }
+
+            const formData = new FormData(form);
+            formData.set("lang", targetLang);
+            const params = new URLSearchParams();
+            for (const [key, value] of formData.entries()) {
+              params.append(key, value);
+            }
+
+            window.location.href = "/?" + params.toString();
+          });
+        });
+      })();
     </script>
   </body>
 </html>`;
@@ -1337,16 +1736,18 @@ function renderHomePage(options = {}) {
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url || "/", `http://${request.headers.host}`);
+  const lang = getAppLanguage(url.searchParams.get("lang")).key;
+  const ui = getUiText(lang);
 
   if (request.method !== "GET") {
     response.writeHead(405, { "content-type": "text/plain; charset=utf-8" });
-    response.end("Method not allowed");
+    response.end(ui.methodNotAllowed);
     return;
   }
 
   if (url.pathname === "/") {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(renderHomePage());
+    response.end(renderHomePage({ lang }));
     return;
   }
 
@@ -1393,6 +1794,7 @@ const server = http.createServer(async (request, response) => {
 
     const report = buildReport(feedResults, {
       days: selectedTimeWindow.days,
+      lang,
       timeWindowKey: selectedTimeWindow.key,
       selectedFeeds: selectedFeeds.map((feed) => feed.label),
       selectedCategories,
@@ -1416,7 +1818,7 @@ const server = http.createServer(async (request, response) => {
   }
 
   response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
-  response.end("Not found");
+  response.end(ui.notFound);
 });
 
 const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : "";
@@ -1436,7 +1838,9 @@ if (entryFile === currentFile) {
 export {
   buildCategoryRules,
   FEEDS,
+  getCanonicalCategoryName,
   getCategorySuggestions,
+  getCategoryDisplayName,
   server,
   splitCategoryInput,
 };

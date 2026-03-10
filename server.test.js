@@ -6,6 +6,8 @@ import {
   buildReport,
   categorizeItem,
   FEEDS,
+  getCanonicalCategoryName,
+  getCategoryDisplayName,
   parseFeed,
   splitCategoryInput,
 } from "./server.js";
@@ -174,4 +176,38 @@ test("buildReport uses the selected time window label and range", () => {
   assert.equal(monthReport.totalItems, 1);
   assert.equal(yearReport.timeWindowLabel, "Jaar");
   assert.equal(yearReport.totalItems, 2);
+});
+
+test("buildReport localizes the intro and time window in English", () => {
+  const now = new Date();
+  const feedResults = [
+    {
+      feed: { label: "DNB" },
+      error: null,
+      items: [
+        {
+          source: "DNB",
+          title: "Recent update",
+          link: "https://example.com/recent-en",
+          publishedAt: now,
+          summary: "Current development",
+          category: "Monetair en economie",
+        },
+      ],
+    },
+  ];
+
+  const report = buildReport(feedResults, {
+    timeWindowKey: "week",
+    lang: "en",
+  });
+
+  assert.equal(report.timeWindowLabel, "Week");
+  assert.match(report.intro, /^In the past week, 1 articles were found\./);
+});
+
+test("English category labels map back to canonical categories", () => {
+  assert.equal(getCanonicalCategoryName("Supervision and regulation"), "Toezicht en regelgeving");
+  assert.equal(getCanonicalCategoryName("Other"), "Overig");
+  assert.equal(getCategoryDisplayName("Toezicht en regelgeving", "en"), "Supervision and regulation");
 });
