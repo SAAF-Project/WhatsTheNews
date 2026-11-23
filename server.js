@@ -4,7 +4,12 @@ import path from "node:path";
 import { URL, fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 
-loadEnvFile();
+const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : "";
+const currentFile = fileURLToPath(import.meta.url);
+// Importing pure helpers in tests/tools must not load a developer's credentials.
+if (entryFile === currentFile) {
+  loadEnvFile();
+}
 
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT || 3000);
@@ -229,13 +234,8 @@ function escapeHtml(value) {
 }
 
 function decodeEntities(value) {
-  return value
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&nbsp;", " ");
+  const entities = { lt: "<", gt: ">", amp: "&", quot: '"', "#39": "'", nbsp: " " };
+  return value.replace(/&(lt|gt|amp|quot|#39|nbsp);/g, (_, entity) => entities[entity]);
 }
 
 function stripTags(value) {
@@ -253,7 +253,7 @@ function extractTagValue(block, tagName) {
 
 function extractAtomLink(block) {
   const match = block.match(/<link\b[^>]*href="([^"]+)"[^>]*\/?>/i);
-  return match ? match[1].trim() : "";
+  return match ? decodeEntities(match[1].trim()) : "";
 }
 
 function extractRssLink(block) {
@@ -264,6 +264,17 @@ function extractRssLink(block) {
 
   const attrMatch = block.match(/<link\b[^>]*>(https?:\/\/[^<\s]+)<\/link>/i);
   return attrMatch ? attrMatch[1].trim() : "";
+}
+
+function safeArticleUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
+      ? url.href
+      : "";
+  } catch {
+    return "";
+  }
 }
 
 function parseDate(value) {
@@ -363,10 +374,59 @@ function parseAtomEntries(xml, sourceLabel) {
   });
 }
 
+function inspectFeedEnvelope(xml) {
+  // Check the actual root/tag boundaries, without evaluating DTDs or entities.
+  // This is deliberately not a complete XML or RSS schema validator.
+  const tokens = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<(?:[^<>"']|"[^"]*"|'[^']*')*>/g;
+  const stack = [];
+  const source = [];
+  let root = "";
+  let cursor = 0;
+  const invalid = () => { throw new Error("Geen ondersteunde, complete RSS/Atom-feed ontvangen"); };
+  const checkText = (text) => {
+    if (text.includes("<") || (stack.length === 0 && text.trim())) invalid();
+  };
+  for (const match of xml.matchAll(tokens)) {
+    const text = xml.slice(cursor, match.index);
+    checkText(text);
+    source.push(text);
+    const token = match[0];
+    cursor = match.index + token.length;
+    if (token.startsWith("<!--")) continue;
+    source.push(token);
+    if (token.startsWith("<?")) continue;
+    if (token.startsWith("<![CDATA[")) {
+      if (!stack.length) invalid();
+      continue;
+    }
+    const tag = token.match(/^<(\/?)([A-Za-z_][\w.:-]*)([\s\S]*?)>$/);
+    if (!tag) invalid();
+    const [, closing, name, tail] = tag;
+    if (closing) {
+      if (tail.trim() || stack.pop() !== name) invalid();
+    } else {
+      if (stack.length === 0) {
+        if (root || !["rss", "feed", "rdf:rdf"].includes(name.toLowerCase())) invalid();
+        root = name;
+      }
+      if (!/\/\s*$/.test(tail)) stack.push(name);
+    }
+  }
+  const trailing = xml.slice(cursor);
+  checkText(trailing);
+  if (!root || stack.length) invalid();
+  source.push(trailing);
+  return { atom: root.toLowerCase() === "feed", xml: source.join("") };
+}
+
 export function parseFeed(xml, sourceLabel, categoryRules = CATEGORY_RULES) {
-  const items = xml.includes("<entry") ? parseAtomEntries(xml, sourceLabel) : parseRssItems(xml, sourceLabel);
+  const envelope = inspectFeedEnvelope(xml);
+  const items = envelope.atom
+    ? parseAtomEntries(envelope.xml, sourceLabel)
+    : parseRssItems(envelope.xml, sourceLabel);
 
   return items
+    .map((item) => ({ ...item, link: safeArticleUrl(item.link) }))
     .filter((item) => item.title && item.link && item.publishedAt)
     .map((item) => ({
       ...item,
@@ -489,12 +549,13 @@ async function generateCategorySummariesWithClaude(categoryEntries, languageKey)
 }
 
 function isWithinDays(date, days) {
-  const threshold = new Date();
+  const now = new Date();
+  const threshold = new Date(now);
   threshold.setDate(threshold.getDate() - days);
-  return date >= threshold;
+  return date >= threshold && date <= now;
 }
 
-async function fetchFeed(feed, categoryRules = CATEGORY_RULES) {
+export async function fetchFeed(feed, categoryRules = CATEGORY_RULES) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -625,7 +686,7 @@ export function renderHtml(report) {
                   ${items
                     .map(
                       (item) => `<li>
-                        <a href="${escapeHtml(item.link)}">${escapeHtml(item.title)}</a>
+                        <a href="${escapeHtml(safeArticleUrl(item.link) || "#")}">${escapeHtml(item.title)}</a>
                         <div class="meta">${escapeHtml(item.source)} | ${item.publishedAt.toLocaleString("nl-NL")}</div>
                       </li>`,
                     )
@@ -638,14 +699,14 @@ export function renderHtml(report) {
           const headline = items[0];
           return `<section class="category">
             <h2>${escapeHtml(category)} <span>${items.length}</span></h2>
-            <p class="category-summary">Belangrijkste recente item: <a href="${escapeHtml(headline.link)}">${escapeHtml(
+            <p class="category-summary">Belangrijkste recente item: <a href="${escapeHtml(safeArticleUrl(headline.link) || "#")}">${escapeHtml(
               headline.title,
             )}</a> (${escapeHtml(headline.source)}).</p>
             <ul class="items">
               ${items
                 .map(
                   (item) => `<li>
-                    <a href="${escapeHtml(item.link)}">${escapeHtml(item.title)}</a>
+                    <a href="${escapeHtml(safeArticleUrl(item.link) || "#")}">${escapeHtml(item.title)}</a>
                     <div class="meta">${escapeHtml(item.source)} | ${item.publishedAt.toLocaleString("nl-NL")}</div>
                     <p>${escapeHtml(item.summary || "Geen samenvatting beschikbaar.")}</p>
                   </li>`,
@@ -1418,9 +1479,6 @@ const server = http.createServer(async (request, response) => {
   response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
   response.end("Not found");
 });
-
-const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : "";
-const currentFile = fileURLToPath(import.meta.url);
 
 if (entryFile === currentFile) {
   server.on("error", (error) => {
