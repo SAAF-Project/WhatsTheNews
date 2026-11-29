@@ -79,14 +79,14 @@ De homepage op `http://localhost:3000/` bevat een formulier waarmee je:
 npm test
 ```
 
-De testbootstrap verwijdert de providersleutel, laadt geen ontwikkelaars-`.env` en blokkeert fetch/DNS/TCP/HTTP. Nieuwe tests gebruiken vaste synthetische RSS/Atom-bestanden en nagebootste HTTP-antwoorden; er worden geen feeds of modellen opgevraagd. De oorspronkelijke acht tests blijven behouden. Installatie via `npm ci` downloadt de bestaande gelockte pakketten afzonderlijk van deze offline tests.
+De testbootstrap verwijdert de providersleutel, laadt geen ontwikkelaars-`.env` en blokkeert fetch/DNS/TCP/HTTP. Nieuwe tests gebruiken vaste synthetische RSS/Atom-bestanden en nagebootste HTTP-antwoorden; er worden geen feeds of modellen opgevraagd. Alle 19 eerdere tests blijven behouden. Twaalf aanvullende modelgrens-tests gebruiken uitsluitend nagebootste antwoorden; de volledige suite telt 31 tests. Installatie via `npm ci` downloadt de bestaande gelockte pakketten afzonderlijk van deze offline tests.
 
 ## Werking en beperkingen
 
 - Trefwoordindeling met artikelweergave gebruikt geen model. AI-categorisatie en samenvattingsweergave kunnen met een sleutel wel Anthropic aanspreken; ook trefwoordindeling met samenvattingen kan een modeloproep doen. Controleer toestemming, gegevensvoorwaarden en kosten vooraf.
 - RSS/Atom-HTML/foutpagina's en afgebroken feeds worden als bronfout getoond; een geldige lege feed blijft leeg. De controle bewaakt root en tagbalans en weigert DTD's. Dit is een beperkte regex-parser, geen volledige XML-validator. Berichten met onbruikbare datum/link worden weggelaten; toekomstige berichten vallen buiten het tijdvenster.
 - Artikel-URL's mogen alleen HTTP(S) zonder ingebedde credentials zijn. Dat maakt de inhoud achter die link niet vertrouwd. Feed- en modeltekst blijven gegevens, geen uitvoeringsopdrachten.
-- Bronfouten zijn zichtbaar; een rapport zonder resultaten bewijst geen volledige brondekking. `Overig` wordt door de bestaande rapportlogica weggelaten. Modelantwoorden worden nog niet volledig gevalideerd; ontbrekende/ongeldige classificatie kan daarom onvolledige resultaten opleveren.
+- Bronfouten zijn zichtbaar; een rapport zonder resultaten bewijst geen volledige brondekking. `Overig` wordt door de bestaande rapportlogica weggelaten wanneer de modeluitvoer expliciet `null` bevat of trefwoorden geen categorie vinden. Een modelantwoord moet normaal voltooid zijn, uit tekstblokken bestaan en voor iedere verwachte index precies één geldig resultaat bevatten. Afgebroken/ontbrekende/ongeldige uitvoer en providerfouten behouden de volledige oorspronkelijke trefwoordindeling of bronartikelen, met een zichtbare waarschuwing. Dit bewijst geen inhoudelijke juistheid.
 - De provider, datalocatie, bewaartermijn, kostenbeheersing en inhoudelijke modelkwaliteit zijn niet door de synthetische tests beoordeeld. Er is geen duurzaam uitvoerings- of goedkeuringsdossier.
 
 ## Standaarden en eigenaarschap
@@ -120,7 +120,7 @@ AI-categorisatie verstuurt titels en maximaal 250 tekens per fragment naar het
 geconfigureerde Anthropic-model. Samenvattingen versturen maximaal 15 artikelen
 per categorie met maximaal 200 tekens per fragment. De huidige modelnaam staat
 in `server.js`. Modelkwaliteit, promptinjectiebestendigheid, datalocatie, retentie,
-budgetcontrole en volledige/valide modelantwoorden zijn niet aangetoond door CI.
+budgetcontrole en feitelijke brongetrouwheid zijn niet aangetoond door CI. Voltooiingsstatus, volledige indexdekking en veldtypen worden wel met synthetische modelantwoorden gecontroleerd; geldige vorm is geen bewijs van juiste inhoud.
 Trefwoordindeling met artikelweergave gebruikt geen model; samenvattingsweergave
 kan ook bij trefwoordindeling een model oproepen zodra een sleutel aanwezig is.
 
@@ -128,3 +128,17 @@ De app heeft geen database of duurzaam bewijsdossier. Configuratie, operationele
 logs en geëxporteerde browserrapporten hebben eigen toegangs- en bewaarbeleid
 nodig. De dependency-lock reproduceert pakketversies maar verleent geen rechten
 op deze repository: een repositorylicentie en geaccepteerd eigenaarschap ontbreken.
+
+## Contribution and recovery note
+
+Thank you for your contribution. In preparation for the SAAF symposium on
+8 December 2026, this follow-up preserves the original contributions in
+[PR #1](https://github.com/SAAF-Project/WhatsTheNews/pull/1) and merged
+[PR #2](https://github.com/SAAF-Project/WhatsTheNews/pull/2), including their
+author commits. It was prepared without prior individual coordination.
+It repairs incomplete model responses and non-string summaries, using the same
+provider/model and existing keyword/article fallback. No live feed or provider
+was contacted by the tests. Validation is recorded in the PR and CI; a verified
+complete bundle and restored clone are kept privately. Revert the follow-up
+commit, or review a first-parent merge revert against later work; do not rewrite
+history. Operational ownership, rights and model-quality evaluation remain open.

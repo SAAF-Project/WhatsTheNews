@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { URL, fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
+import { validateModelAssignments } from "./model-output.js";
 
 const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : "";
 const currentFile = fileURLToPath(import.meta.url);
@@ -449,10 +450,9 @@ export function categorizeItem(item, categoryRules = CATEGORY_RULES) {
   return bestRule && bestRule.score > 0 ? bestRule.name : DEFAULT_CATEGORY_NAME;
 }
 
-async function assignCategoriesWithClaude(items, categoryNames) {
-  if (!anthropic || items.length === 0 || categoryNames.length === 0) {
-    return items.map(() => DEFAULT_CATEGORY_NAME);
-  }
+export async function assignCategoriesWithClaude(items, categoryNames, client = anthropic) {
+  if (items.length === 0) return [];
+  if (!client || categoryNames.length === 0) throw new Error("Model categorization is unavailable");
 
   const totalBatches = Math.ceil(items.length / CLAUDE_BATCH_SIZE);
   console.log(`[Claude] Start categorisatie: ${items.length} artikelen in ${totalBatches} batch(es), categorieën: ${categoryNames.join(", ")}`);
@@ -469,7 +469,7 @@ async function assignCategoriesWithClaude(items, categoryNames) {
       .map((item, i) => `[${start + i}] Titel: ${item.title}\nSamenvatting: ${(item.summary || "").slice(0, 250)}`)
       .join("\n\n");
 
-    const message = await anthropic.messages.create({
+    const message = await client.messages.create({
       model: "claude-haiku-4-5-20251001",
       max_tokens: 4096,
       messages: [
@@ -480,24 +480,12 @@ async function assignCategoriesWithClaude(items, categoryNames) {
       ],
     });
 
-    const text = message.content[0]?.type === "text" ? message.content[0].text.trim() : "[]";
-    const jsonMatch = text.match(/\[[\s\S]*\]/);
-    if (!jsonMatch) {
-      console.warn(`[Claude] Batch ${batchNum}/${totalBatches}: geen geldige JSON ontvangen, batch overgeslagen.`);
-      continue;
-    }
-
-    const assignments = JSON.parse(jsonMatch[0]);
+    const assignments = validateModelAssignments(message,
+      batch.map((_, index) => start + index), "category", categoryNames);
     let matched = 0;
-    for (const assignment of assignments) {
-      if (
-        typeof assignment.index === "number" &&
-        assignment.category &&
-        categoryNames.includes(assignment.category)
-      ) {
-        results[assignment.index] = assignment.category;
-        matched++;
-      }
+    for (const [index, category] of assignments) {
+      results[index] = category === null ? DEFAULT_CATEGORY_NAME : category;
+      if (category !== null) matched++;
     }
     console.log(`[Claude] Batch ${batchNum}/${totalBatches}: ${matched}/${batch.length} artikelen toegewezen aan een categorie.`);
   }
@@ -507,7 +495,7 @@ async function assignCategoriesWithClaude(items, categoryNames) {
   return results;
 }
 
-async function generateCategorySummariesWithClaude(categoryEntries, languageKey) {
+export async function generateCategorySummariesWithClaude(categoryEntries, languageKey, client = anthropic) {
   const language = SUMMARY_LANGUAGES.find((l) => l.key === languageKey) || SUMMARY_LANGUAGES[0];
   console.log(`[Claude] Samenvattingen genereren voor ${categoryEntries.length} categorie(ën) in het ${language.label}...`);
 
@@ -521,7 +509,7 @@ async function generateCategorySummariesWithClaude(categoryEntries, languageKey)
     })
     .join("\n\n---\n\n");
 
-  const message = await anthropic.messages.create({
+  const message = await client.messages.create({
     model: "claude-haiku-4-5-20251001",
     max_tokens: 4096,
     messages: [
@@ -532,20 +520,36 @@ async function generateCategorySummariesWithClaude(categoryEntries, languageKey)
     ],
   });
 
-  const text = message.content[0]?.type === "text" ? message.content[0].text.trim() : "[]";
-  const jsonMatch = text.match(/\[[\s\S]*\]/);
-  if (!jsonMatch) return new Map();
-
-  const assignments = JSON.parse(jsonMatch[0]);
+  const assignments = validateModelAssignments(message,
+    categoryEntries.map((_, index) => index), "summary");
   const summaries = new Map();
-  for (const assignment of assignments) {
-    if (typeof assignment.index === "number" && assignment.summary) {
-      const entry = categoryEntries[assignment.index];
-      if (entry) summaries.set(entry[0], assignment.summary);
-    }
+  for (const [index, summary] of assignments) {
+    summaries.set(categoryEntries[index][0], summary);
   }
   console.log(`[Claude] Samenvattingen klaar: ${summaries.size}/${categoryEntries.length} gegenereerd.`);
   return summaries;
+}
+
+// Publish a complete validated result or preserve the original keyword/article result.
+export async function categorizeWithFallback(items, categoryNames, client = anthropic) {
+  if (!items.length) return { categorizedByClaude: false, warning: null };
+  try {
+    const categories = await assignCategoriesWithClaude(items, categoryNames, client);
+    items.forEach((item, index) => { item.category = categories[index]; });
+    return { categorizedByClaude: true, warning: null };
+  } catch {
+    return { categorizedByClaude: false,
+      warning: "AI-categorisatie is niet voltooid of ongeldig. De oorspronkelijke trefwoordindeling wordt getoond." };
+  }
+}
+
+export async function summarizeWithFallback(categoryEntries, languageKey, client = anthropic) {
+  try {
+    return { summaries: await generateCategorySummariesWithClaude(categoryEntries, languageKey, client), warning: null };
+  } catch {
+    return { summaries: new Map(),
+      warning: "AI-samenvatting is niet voltooid of ongeldig. De bronartikelen worden getoond." };
+  }
 }
 
 function isWithinDays(date, days) {
@@ -639,6 +643,7 @@ export function buildReport(feedResults, options = {}) {
     selectedFeeds,
     selectedCategories,
     categorizedByClaude: options.categorizedByClaude ?? false,
+    modelWarnings: options.modelWarnings || [],
   };
 }
 
@@ -665,6 +670,11 @@ export function renderHtml(report) {
             `<li><strong>${escapeHtml(result.feed.label)}</strong>: ${escapeHtml(result.error || "Onbekende fout")}</li>`,
         )
         .join("")}</ul></section>`
+    : "";
+
+  const modelWarningHtml = report.modelWarnings?.length
+    ? `<section class="warnings"><h2>Modelverwerking niet voltooid</h2><ul>${report.modelWarnings
+        .map((warning) => `<li>${escapeHtml(warning)}</li>`).join("")}</ul></section>`
     : "";
 
   const categoryHtml = report.categories.length
@@ -951,6 +961,7 @@ export function renderHtml(report) {
         </div>
       </section>
       ${failureHtml}
+      ${modelWarningHtml}
       ${categoryHtml}
     </main>
   </body>
@@ -1437,16 +1448,11 @@ const server = http.createServer(async (request, response) => {
       : CATEGORY_RULES.map((rule) => rule.name);
 
     let categorizedByClaude = false;
+    const modelWarnings = [];
     if (useAi && anthropic) {
-      try {
-        const categories = await assignCategoriesWithClaude(candidateItems, categoryNames);
-        candidateItems.forEach((item, i) => {
-          item.category = categories[i];
-        });
-        categorizedByClaude = true;
-      } catch (error) {
-        console.error("Claude categorisatie mislukt, terugvallen op keyword-matching:", error.message);
-      }
+      const result = await categorizeWithFallback(candidateItems, categoryNames);
+      categorizedByClaude = result.categorizedByClaude;
+      if (result.warning) modelWarnings.push(result.warning);
     }
 
     const displayMode = url.searchParams.get("displayMode") === "summary" ? "summary" : "articles";
@@ -1458,17 +1464,16 @@ const server = http.createServer(async (request, response) => {
       selectedFeeds: selectedFeeds.map((feed) => feed.label),
       selectedCategories,
       categorizedByClaude,
+      modelWarnings,
     });
     report.displayMode = displayMode;
     report.summaryLanguage = summaryLanguage;
     report.summaries = new Map();
 
     if (displayMode === "summary" && anthropic && report.categories.length > 0) {
-      try {
-        report.summaries = await generateCategorySummariesWithClaude(report.categories, summaryLanguage);
-      } catch (error) {
-        console.error("Samenvatting genereren mislukt, artikelen worden getoond:", error.message);
-      }
+      const result = await summarizeWithFallback(report.categories, summaryLanguage);
+      report.summaries = result.summaries;
+      if (result.warning) report.modelWarnings.push(result.warning);
     }
 
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });

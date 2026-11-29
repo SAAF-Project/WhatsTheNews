@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node --import ./test-support/offline.mjs --test server.test.js feed-boundaries.test.js"
+    "test": "node --import ./test-support/offline.mjs --test server.test.js feed-boundaries.test.js model-output.test.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.78.0"
