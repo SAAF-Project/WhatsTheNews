@@ -91,6 +91,40 @@ De testbootstrap verwijdert de providersleutel, laadt geen ontwikkelaars-`.env` 
 
 ## Standaarden en eigenaarschap
 
-[agent.yaml](agent.yaml) beschrijft het bestaande mandaat met `confirmed: false`; [AUDIT-CRITERIA.md](AUDIT-CRITERIA.md) koppelt controles aan testbewijs en onbekende uitkomsten. [SECURITY.md](SECURITY.md) beschrijft de toegang en gegevensgrenzen. Dependencies staan in `package.json` en de bestaande `package-lock.json`; `npm ci` verandert deze lock niet en draait geen installscripts. CI gebruikt vastgepinde Actions en alleen leesrechten.
+[agent.yaml](agent.yaml) beschrijft het bestaande mandaat met `confirmed: false`; [AUDIT-CRITERIA.md](AUDIT-CRITERIA.md) koppelt controles aan testbewijs en onbekende uitkomsten. [Security notes](#security-notes) beschrijft de toegang en gegevensgrenzen. Dependencies staan in `package.json` en de bestaande `package-lock.json`; `npm ci` verandert deze lock niet en draait geen installscripts. CI gebruikt vastgepinde Actions en alleen leesrechten.
 
 Een geaccepteerde eigenaar/CODEOWNERS en repositorylicentie ontbreken nog. De licentie van een dependency geeft geen automatische rechten op deze applicatie. Dit voorstel stelt geen nieuwe norm, commercieel gebruiksrecht of productiegoedkeuring vast.
+
+## Security notes
+
+Follow the [SAAF organization security policy](https://github.com/SAAF-Project/.github/blob/main/SECURITY.md) for private vulnerability reporting and response commitments. Keep credentials, customer records and private exploit details out of public issues and fixtures. Repository-specific technical boundaries follow below; accepted maintenance ownership remains a separate decision.
+
+Deze app is een lokale nieuwsprototype. De standaardhost is `127.0.0.1`.
+Er is geen login, rollenmodel, CSRF-bescherming, rate limit of servermatig
+kostenplafond. Een bereikbare `/report`-aanvraag kan feeds en eventueel het
+geconfigureerde model aanspreken. Een niet-lokale `HOST` vereist eerst een apart
+beveiligingsontwerp; publiceren als bedrijfsdienst valt buiten deze versie.
+
+Het CLI-startpad laadt `.env`; imports voor tests/hulpmiddelen doen dat niet.
+Bewaar API-sleutels buiten Git. Testen gebruiken synthetische XML en nagebootste
+fetch-antwoorden. De testbootstrap verwijdert de providersleutel en blokkeert
+fetch/DNS/TCP/HTTP-ingangen; dit is geen productie-netwerksandbox.
+
+Feed-URL's komen uit operatorconfiguratie. Opgehaalde titels, fragmenten, HTML,
+links en modelantwoorden blijven onbetrouwbare data. De regex-feedparser is geen
+volledige XML-validator; documentgrootte, redirects en endpoint-toegang zijn niet
+uitputtend begrensd. Links worden beperkt tot HTTP(S) zonder ingebedde credentials;
+HTML-uitvoer wordt ge-escaped. Dat beschermt niet tegen misleidende broninhoud.
+
+AI-categorisatie verstuurt titels en maximaal 250 tekens per fragment naar het
+geconfigureerde Anthropic-model. Samenvattingen versturen maximaal 15 artikelen
+per categorie met maximaal 200 tekens per fragment. De huidige modelnaam staat
+in `server.js`. Modelkwaliteit, promptinjectiebestendigheid, datalocatie, retentie,
+budgetcontrole en volledige/valide modelantwoorden zijn niet aangetoond door CI.
+Trefwoordindeling met artikelweergave gebruikt geen model; samenvattingsweergave
+kan ook bij trefwoordindeling een model oproepen zodra een sleutel aanwezig is.
+
+De app heeft geen database of duurzaam bewijsdossier. Configuratie, operationele
+logs en geëxporteerde browserrapporten hebben eigen toegangs- en bewaarbeleid
+nodig. De dependency-lock reproduceert pakketversies maar verleent geen rechten
+op deze repository: een repositorylicentie en geaccepteerd eigenaarschap ontbreken.
