@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Synthetic fixture only</title>
+  <entry><title>Test: inflatie en rente</title><link href="https://news.example/atom?x=1&amp;y=2"/><updated>2026-11-23T08:00:00Z</updated><summary>Fictief monetair bericht, geen actuele bronclaim.</summary></entry>
+</feed>

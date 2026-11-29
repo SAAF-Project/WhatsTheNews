@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Synthetic fixture only</title>
+  <item><title>Test: toezicht en cyber</title><link>https://news.example/fixture?x=1&amp;y=2</link><pubDate>Mon, 23 Nov 2026 08:00:00 GMT</pubDate><description><![CDATA[<b>Synthetische</b> controle van regelgeving.]]></description></item>
+  <item><title>Invalid date</title><link>https://news.example/invalid-date</link><pubDate>not-a-date</pubDate></item>
+</channel></rss>

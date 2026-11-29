@@ -1,10 +1,16 @@
 {
   "name": "saaf-rss-weekly-briefing",
   "version": "1.0.0",
-  "description": "Dependency-free Node app that summarizes DNB, AFM and FD news from the last week in HTML.",
+  "description": "RSS/Atom nieuwsbrief met trefwoorden en optionele Anthropic-categorisatie/samenvattingen.",
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --import ./test-support/offline.mjs --test server.test.js feed-boundaries.test.js model-output.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.78.0"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }
