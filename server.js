@@ -621,15 +621,29 @@ export function buildReport(feedResults, options = {}) {
     return accumulator;
   }, {});
 
-  const failedSources = feedResults.filter(
-    (result) => result.error && (selectedFeeds.length === 0 || selectedFeeds.includes(result.feed.label)),
+  const selectedResults = feedResults.filter(
+    (result) => selectedFeeds.length === 0 || selectedFeeds.includes(result.feed.label),
   );
-  const intro = recentItems.length
-    ? `In de afgelopen ${timeWindow.label.toLowerCase()} zijn ${recentItems.length} berichten gevonden. De meeste aandacht ging naar ${categoryEntries
-        .slice(0, 3)
-        .map(([name, items]) => `${name} (${items.length})`)
-        .join(", ")}.`
-    : `Er zijn geen berichten gevonden in de afgelopen ${timeWindow.label.toLowerCase()}.`;
+  const failedSources = selectedResults.filter((result) => result.error);
+  const availableSources = selectedResults.length - failedSources.length;
+  let coverage = "complete";
+  if (availableSources === 0) {
+    coverage = "unavailable";
+  } else if (failedSources.length) {
+    coverage = "partial";
+  }
+  let intro;
+  if (coverage === "unavailable") {
+    intro = "Brondekking ontbreekt. Geen van de gekozen bronnen kon worden gelezen.";
+  } else {
+    intro = recentItems.length
+      ? `In de afgelopen ${timeWindow.label.toLowerCase()} zijn ${recentItems.length} berichten gevonden. De meeste aandacht ging naar ${categoryEntries
+          .slice(0, 3)
+          .map(([name, items]) => `${name} (${items.length})`)
+          .join(", ")}.`
+      : "De uitgelezen bronnen leverden binnen de selectie geen berichten op.";
+    if (coverage === "partial") intro = "Brondekking is gedeeltelijk. " + intro;
+  }
 
   return {
     generatedAt: new Date(),
@@ -637,6 +651,7 @@ export function buildReport(feedResults, options = {}) {
     timeWindowKey: timeWindow.key,
     timeWindowLabel: timeWindow.label,
     intro,
+    coverage,
     totalItems: recentItems.length,
     sourceCounts,
     categories: categoryEntries,
@@ -653,9 +668,10 @@ export function renderHtml(report) {
   const sourceSummary = FEEDS.filter(
     (feed) => report.selectedFeeds.length === 0 || report.selectedFeeds.includes(feed.label),
   ).map((feed) => {
-    const count = report.sourceCounts[feed.label] || 0;
+    const failed = report.failedSources.some((item) => item.feed.label === feed.label);
+    const count = failed ? "niet beschikbaar" : `${report.sourceCounts[feed.label] || 0} artikelen`;
     const note = feed.note ? `<div class="feed-note">${escapeHtml(feed.note)}</div>` : "";
-    return `<li><strong>${escapeHtml(feed.label)}</strong>: ${count} artikelen${note}</li>`;
+    return `<li><strong>${escapeHtml(feed.label)}</strong>: ${count}${note}</li>`;
   }).join("");
 
   const activeFilters = [
@@ -678,6 +694,12 @@ export function renderHtml(report) {
         .map((warning) => `<li>${escapeHtml(warning)}</li>`).join("")}</ul></section>`
     : "";
 
+  let emptyCategory = "<h2>Geen resultaten</h2><p>De uitgelezen bronnen leverden binnen de selectie geen publicaties op.</p>";
+  if (report.coverage === "partial") {
+    emptyCategory = "<h2>Geen resultaten uit beschikbare bronnen</h2>";
+  } else if (report.coverage === "unavailable") {
+    emptyCategory = "<h2>Resultaat onbekend</h2>";
+  }
   const categoryHtml = report.categories.length
     ? report.categories
         .map(([category, items]) => {
@@ -727,7 +749,7 @@ export function renderHtml(report) {
           </section>`;
         })
         .join("")
-    : `<section class="category"><h2>Geen resultaten</h2><p>Er zijn geen publicaties binnen het ingestelde tijdvenster gevonden.</p></section>`;
+    : `<section class="category">${emptyCategory}</section>`;
 
   return `<!DOCTYPE html>
 <html lang="nl">
@@ -950,12 +972,12 @@ export function renderHtml(report) {
             <strong>${escapeHtml(report.timeWindowLabel)}</strong>
           </div>
           <div class="stat">
-            <div>Totaal berichten</div>
-            <strong>${report.totalItems}</strong>
+            <div>Berichten uit beschikbare bronnen</div>
+            <strong>${report.coverage === "unavailable" ? "Onbekend" : report.totalItems}</strong>
           </div>
         </div>
         <p class="meta" style="margin-top: 18px;">${escapeHtml(activeFilters)}</p>
-        <h2 style="margin-top: 28px;">Bronverdeling <span>DNB, AFM, FD</span></h2>
+        <h2 style="margin-top: 28px;">Bronverdeling</h2>
         <ul>${sourceSummary}</ul>
         <div class="hero-actions">
           <a class="button-link" href="/">Terug naar dashboard</a>
@@ -1428,6 +1450,11 @@ const server = http.createServer(async (request, response) => {
     const selectedFeeds = FEEDS.filter(
       (feed) => selectedFeedKeys.length === 0 || selectedFeedKeys.includes(feed.key),
     );
+    if (selectedFeedKeys.length && selectedFeeds.length !== selectedFeedKeys.length) {
+      response.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
+      response.end("Onbekende nieuwsbron. Kies een bron uit het dashboard.");
+      return;
+    }
     const selectedTimeWindow = getTimeWindow(url.searchParams.get("timeWindow") || DEFAULT_TIME_WINDOW_KEY);
     const selectedCategories = getSelectedCategoriesFromSearchParams(url.searchParams);
     const useAi = (url.searchParams.get("categorizationMode") || "ai") === "ai";
@@ -1477,7 +1504,7 @@ const server = http.createServer(async (request, response) => {
       if (result.warning) report.modelWarnings.push(result.warning);
     }
 
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.writeHead(report.coverage === "unavailable" ? 502 : 200, { "content-type": "text/html; charset=utf-8" });
     response.end(renderHtml(report));
     return;
   }
