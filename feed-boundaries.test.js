@@ -159,7 +159,7 @@ async function requestReport(query) {
 
 test("unsupported feed keys reject the whole selection before fetching", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch");
-  for (const query of ["feeds=absent", "feeds=afm&feeds=absent"]) {
+  for (const query of ["feeds=absent", "feeds=afm&feeds=absent", "feeds=afm&feeds=AFM", "feeds=AFM&feeds=afm"]) {
     assert.equal((await requestReport(query)).code, 400);
   }
   assert.equal(fetch.mock.callCount(), 0);

@@ -1446,7 +1446,7 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (url.pathname === "/report") {
-    const selectedFeedKeys = uniqueByName(url.searchParams.getAll("feeds"));
+    const selectedFeedKeys = [...new Set(url.searchParams.getAll("feeds"))];
     const selectedFeeds = FEEDS.filter(
       (feed) => selectedFeedKeys.length === 0 || selectedFeedKeys.includes(feed.key),
     );
