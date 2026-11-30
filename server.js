@@ -603,8 +603,9 @@ export function buildReport(feedResults, options = {}) {
     .flatMap((result) => result.items)
     .filter((item) => isWithinDays(item.publishedAt, days))
     .filter((item) => selectedFeeds.length === 0 || selectedFeeds.includes(item.source))
-    .filter((item) => item.category !== DEFAULT_CATEGORY_NAME)
-    .filter((item) => selectedCategories.length === 0 || selectedCategories.includes(item.category))
+    .filter((item) => selectedCategories.length
+      ? selectedCategories.includes(item.category)
+      : item.category !== DEFAULT_CATEGORY_NAME)
     .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
 
   const categoryMap = new Map();
