@@ -175,3 +175,17 @@ test("buildReport uses the selected time window label and range", () => {
   assert.equal(yearReport.timeWindowLabel, "Jaar");
   assert.equal(yearReport.totalItems, 2);
 });
+
+test("the explicit Overig category shows uncategorized items without changing the default", () => {
+  const items = [
+    { source: "AFM", title: "Policy note", category: "Toezicht en regelgeving", publishedAt: new Date() },
+    { source: "AFM", title: "Museum update", category: "Overig", publishedAt: new Date() },
+  ];
+  const feeds = [{ feed: { label: "AFM" }, items, error: null }];
+  const titles = (selectedCategories) => buildReport(feeds, { selectedCategories }).categories
+    .flatMap(([, articles]) => articles.map((article) => article.title)).sort();
+  assert.deepEqual(titles([]), ["Policy note"]);
+  assert.deepEqual(titles(["Toezicht en regelgeving"]), ["Policy note"]);
+  assert.deepEqual(titles(["Overig"]), ["Museum update"]);
+  assert.deepEqual(titles(["Toezicht en regelgeving", "Overig"]), ["Museum update", "Policy note"]);
+});
