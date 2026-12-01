@@ -144,3 +144,44 @@ test("rendering escapes article, category, error and model text and rejects unsa
     assert.match(html, /href="#"/);
   }
 });
+
+async function requestReport(query) {
+  const response = {
+    writeHead(code) { this.code = code; },
+    end(body) { this.body = body; },
+  };
+  await server.listeners("request")[0](
+    { url: "/report?categorizationMode=keywords&" + query, method: "GET", headers: { host: "localhost" } },
+    response,
+  );
+  return response;
+}
+
+test("unsupported feed keys reject the whole selection before fetching", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch");
+  for (const query of ["feeds=absent", "feeds=afm&feeds=absent", "feeds=afm&feeds=AFM", "feeds=AFM&feeds=afm"]) {
+    assert.equal((await requestReport(query)).code, 400);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("the report distinguishes unavailable, partial and successfully empty feeds", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 503 }));
+  const unavailable = await requestReport("feeds=afm");
+  assert.equal(unavailable.code, 502);
+  assert.match(unavailable.body, /Brondekking ontbreekt/);
+  assert.doesNotMatch(unavailable.body, /<h2>Geen resultaten<\/h2>|<strong>AFM<\/strong>: 0 artikelen/);
+
+  const ok = { ok: true, text: async () => "<rss><channel/></rss>" };
+  fetch.mock.mockImplementation((url) => url.includes("afm.nl") ? ok : { ok: false, status: 503 });
+  const partial = await requestReport("feeds=dnb&feeds=afm");
+  assert.equal(partial.code, 200);
+  assert.match(partial.body, /Brondekking is gedeeltelijk/);
+  assert.match(partial.body, /<strong>DNB<\/strong>: niet beschikbaar/);
+  assert.match(partial.body, /<strong>AFM<\/strong>: 0 artikelen/);
+  assert.doesNotMatch(partial.body, /<h2>Geen resultaten<\/h2>/);
+
+  const empty = await requestReport("feeds=afm");
+  assert.equal(empty.code, 200);
+  assert.match(empty.body, /<h2>Geen resultaten<\/h2>/);
+});

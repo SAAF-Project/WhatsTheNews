@@ -57,6 +57,8 @@ De homepage op `http://localhost:3000/` bevat een formulier waarmee je:
 - eigen categorieen kunt toevoegen als extra trefwoorden voor de indeling
 - kunt kiezen tussen AI-categorisatie (Claude) of trefwoordgebaseerde categorisatie
 
+Bij uitval van alle gekozen feeds geeft het rapport HTTP 502 en blijft het aantal berichten onbekend. Als een deel beschikbaar is, toont het rapport de gevonden berichten en vermeldt het de uitgevallen bronnen. Een onbekende feed in de selectie geeft HTTP 400 vóór het ophalen.
+
 ## Configuratie
 
 - `ANTHROPIC_API_KEY`: API-sleutel voor Claude AI-categorisatie (optioneel; zonder sleutel worden trefwoorden gebruikt)
