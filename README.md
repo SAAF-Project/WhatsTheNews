@@ -1,20 +1,28 @@
 # SAAF RSS Nieuwsapp
 
+## Doel / Purpose
+
 Kleine Node-app met de Anthropic SDK als gelockte dependency die nieuws uit een gekozen tijdsvenster ophaalt uit RSS-feeds, per onderwerp groepeert en als HTML teruggeeft.
+
+## Invoer en uitvoer / Inputs and outputs
+
+Kies feeds, tijdsvenster, categoriefilter en weergave in het lokale formulier.
+Het HTML-rapport toont de artikelen met bronlinks en de status van de gekozen feeds.
+Bij gedeeltelijke dekking staan de geslaagde en mislukte bronnen bij het rapport.
 
 ## Geconfigureerde bronnen (live bereikbaarheid niet door CI getoetst)
 
 - DNB: officiële RSS-feed
 - AFM: officiële RSS-feed
 - FD: configureerbare feed via `FD_FEED_URL`
-  - standaard staat deze op een nieuws-RSS fallback voor `fd.nl`
+  - standaard gebruikt de app een Google News-zoekfeed voor `site:fd.nl`
 - NCSC Nieuws: officiële feed over cyberdreigingen en digitale weerbaarheid
 - NCSC Advisories: officiële feed met security advisories
 - ECB Press: officiële feed met ECB-persberichten en speeches
 - BIS Press: officiële feed met BIS-persberichten
 - NIST Cybersecurity: officiële feed met cybersecurity-updates en standaarden
 
-## Starten
+## Starten / Quick start
 
 ```bash
 npm ci --ignore-scripts --no-audit --no-fund
@@ -81,12 +89,13 @@ Bij uitval van alle gekozen feeds geeft het rapport HTTP 502 en blijft het aanta
 npm test
 ```
 
-De testbootstrap verwijdert de providersleutel, laadt geen ontwikkelaars-`.env` en blokkeert fetch/DNS/TCP/HTTP. Nieuwe tests gebruiken vaste synthetische RSS/Atom-bestanden en nagebootste HTTP-antwoorden; er worden geen feeds of modellen opgevraagd. Alle 19 eerdere tests blijven behouden. Twaalf aanvullende modelgrens-tests gebruiken uitsluitend nagebootste antwoorden; de volledige suite telt 31 tests. Installatie via `npm ci` downloadt de bestaande gelockte pakketten afzonderlijk van deze offline tests.
+De testbootstrap verwijdert de providersleutel, laadt geen ontwikkelaars-`.env` en blokkeert fetch, DNS, TCP en HTTP. De 34 tests gebruiken synthetische RSS- en Atom-bestanden en nagebootste antwoorden. Installatie via `npm ci` downloadt de gelockte pakketten vóór deze offline controle.
 
-## Werking en beperkingen
+## Werking en beperkingen / Limitations
 
 - Trefwoordindeling met artikelweergave gebruikt geen model. AI-categorisatie en samenvattingsweergave kunnen met een sleutel wel Anthropic aanspreken; ook trefwoordindeling met samenvattingen kan een modeloproep doen. Controleer toestemming, gegevensvoorwaarden en kosten vooraf.
 - RSS/Atom-HTML/foutpagina's en afgebroken feeds worden als bronfout getoond; een geldige lege feed blijft leeg. De controle bewaakt root en tagbalans en weigert DTD's. Dit is een beperkte regex-parser, geen volledige XML-validator. Berichten met onbruikbare datum/link worden weggelaten; toekomstige berichten vallen buiten het tijdvenster.
+- Het tijdsvenster filtert op publicatiedatum. De app stelt geen maximum aan het aantal artikelen in een feed of rapport. Voor modelsamenvattingen worden per categorie maximaal 15 artikelen gebruikt, met maximaal 200 tekens per fragment.
 - Artikel-URL's mogen alleen HTTP(S) zonder ingebedde credentials zijn. Dat maakt de inhoud achter die link niet vertrouwd. Feed- en modeltekst blijven gegevens, geen uitvoeringsopdrachten.
 - Bronfouten zijn zichtbaar; een rapport zonder resultaten bewijst geen volledige brondekking. De categorie `Overig` omvat berichten waarvoor de modeluitvoer expliciet `null` geeft of waarvoor trefwoorden geen categorie vinden. Kies `Overig` in de categoriefilter om deze berichten te zien. Zonder categoriekeuze blijft `Overig` buiten het standaardoverzicht. Een modelantwoord moet normaal voltooid zijn, uit tekstblokken bestaan en voor iedere verwachte index precies één geldig resultaat bevatten. Afgebroken/ontbrekende/ongeldige uitvoer en providerfouten behouden de volledige oorspronkelijke trefwoordindeling of bronartikelen, met een zichtbare waarschuwing. Dit bewijst geen inhoudelijke juistheid.
 - De provider, datalocatie, bewaartermijn, kostenbeheersing en inhoudelijke modelkwaliteit zijn niet door de synthetische tests beoordeeld. Er is geen duurzaam uitvoerings- of goedkeuringsdossier.
@@ -95,7 +104,10 @@ De testbootstrap verwijdert de providersleutel, laadt geen ontwikkelaars-`.env` 
 
 [agent.yaml](agent.yaml) beschrijft het bestaande mandaat met `confirmed: false`; [AUDIT-CRITERIA.md](AUDIT-CRITERIA.md) koppelt controles aan testbewijs en onbekende uitkomsten. [Security notes](#security-notes) beschrijft de toegang en gegevensgrenzen. Dependencies staan in `package.json` en de bestaande `package-lock.json`; `npm ci` verandert deze lock niet en draait geen installscripts. CI gebruikt vastgepinde Actions en alleen leesrechten.
 
-Een geaccepteerde eigenaar/CODEOWNERS en repositorylicentie ontbreken nog. De licentie van een dependency geeft geen automatische rechten op deze applicatie. Dit voorstel stelt geen nieuwe norm, commercieel gebruiksrecht of productiegoedkeuring vast.
+[CODEOWNERS](.github/CODEOWNERS) wijst de huidige repositorybeheerder aan voor tijdelijke review.
+Het vaste onderhoudsmandaat en de repositorylicentie vragen afzonderlijke bevestiging.
+
+AI hielp deze gebruikersinstructies bij te werken voor het SAAF-symposium op 8 december 2026.
 
 ## Security notes
 
