@@ -159,4 +159,4 @@ history. Operational ownership and model-quality evaluation remain open.
 
 ## Licence
 
-The [MIT licence](LICENSE) covers Mathijs Schouten’s own contributions. Other authors retain their rights.
+SAAF uses the [MIT licence](LICENSE) for its original work. See [coverage and exceptions](NOTICE.md) for the contributions covered here. Other authors retain their rights.
