@@ -155,4 +155,8 @@ provider/model and existing keyword/article fallback. No live feed or provider
 was contacted by the tests. Validation is recorded in the PR and CI; a verified
 complete bundle and restored clone are kept privately. Revert the follow-up
 commit, or review a first-parent merge revert against later work; do not rewrite
-history. Operational ownership, rights and model-quality evaluation remain open.
+history. Operational ownership and model-quality evaluation remain open.
+
+## Licence
+
+The [MIT licence](LICENSE) covers Mathijs Schouten’s own contributions. Other authors retain their rights.
